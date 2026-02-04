@@ -36,6 +36,12 @@ $string['additionalcontext'] = 'Additional context for AI';
 $string['additionalcontext_help'] = 'Provide any additional information or instructions for the AI to consider when generating the rubric.';
 $string['useactivitydesc'] = 'Use activity description as context';
 $string['useactivitydesc_help'] = 'If enabled, the AI will use the activity description to generate a more relevant rubric.';
+$string['rubrictone'] = 'Rubric Tone / Flavor';
+$string['rubrictone_help'] = 'Select the tone or "flavor" of the rubric definitions to match your teaching style or context.';
+$string['tone_academic'] = 'Academic (Formal & Rigorous)';
+$string['tone_professional'] = 'Professional (Industry-focused & Practical)';
+$string['tone_encouraging'] = 'Encouraging (Supportive & Growth-oriented)';
+$string['tone_strict'] = 'Strict (High Standards & Precise)';
 
 // Actions.
 $string['generate'] = 'Generate Rubric';

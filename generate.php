@@ -284,6 +284,16 @@ ASSIGNMENT DETAILS:
         $prompt .= "Additional Instructions from Teacher: {$formdata->additionalcontext}\n\n";
     }
 
+    // Add Rubric Tone.
+    $tone = $formdata->rubrictone ?? 'academic';
+    $tonedescription = [
+        'academic'     => 'Academic (Formal, rigorous, and scholarly).',
+        'professional' => 'Professional (Industry-focused, practical, and workforce-ready).',
+        'encouraging'  => 'Encouraging (Supportive, growth-oriented, and student-friendly).',
+        'strict'       => 'Strict (High standards, precise, and uncompromising).',
+    ];
+    $prompt .= "Desired Rubric Tone: " . ($tonedescription[$tone] ?? $tonedescription['academic']) . " Use language and descriptors consistent with this tone throughout the rubric.\n\n";
+
     // Add the response format instruction.
     $prompt .= "
 RESPONSE FORMAT:

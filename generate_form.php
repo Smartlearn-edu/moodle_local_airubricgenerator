@@ -102,6 +102,23 @@ class generate_form extends moodleform
         $mform->setDefault('useactivitydesc', 1);
         $mform->addHelpButton('useactivitydesc', 'useactivitydesc', 'local_rubricgenerator');
 
+        // Rubric Tone options.
+        $toneoptions = [
+            'academic'     => get_string('tone_academic', 'local_rubricgenerator'),
+            'professional' => get_string('tone_professional', 'local_rubricgenerator'),
+            'encouraging'  => get_string('tone_encouraging', 'local_rubricgenerator'),
+            'strict'       => get_string('tone_strict', 'local_rubricgenerator'),
+        ];
+
+        $mform->addElement(
+            'select',
+            'rubrictone',
+            get_string('rubrictone', 'local_rubricgenerator'),
+            $toneoptions
+        );
+        $mform->setDefault('rubrictone', 'academic');
+        $mform->addHelpButton('rubrictone', 'rubrictone', 'local_rubricgenerator');
+
         // Hidden fields.
         $mform->addElement('hidden', 'areaid');
         $mform->setType('areaid', PARAM_INT);
