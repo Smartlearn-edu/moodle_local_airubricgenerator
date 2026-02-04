@@ -119,6 +119,27 @@ class generate_form extends moodleform
         $mform->setDefault('rubrictone', 'academic');
         $mform->addHelpButton('rubrictone', 'rubrictone', 'local_rubricgenerator');
 
+        // Educational Framework options.
+        $frameworkoptions = [
+            'none'    => get_string('framework_none', 'local_rubricgenerator'),
+            'blooms'  => get_string('framework_blooms', 'local_rubricgenerator'),
+            'solo'    => get_string('framework_solo', 'local_rubricgenerator'),
+            'aacu'    => get_string('framework_aacu', 'local_rubricgenerator'),
+            'ib'      => get_string('framework_ib', 'local_rubricgenerator'),
+            'webb'    => get_string('framework_webb', 'local_rubricgenerator'),
+            'marzano' => get_string('framework_marzano', 'local_rubricgenerator'),
+        ];
+
+        $mform->addElement(
+            'select',
+            'framework',
+            get_string('framework', 'local_rubricgenerator'),
+            $frameworkoptions
+        );
+        $mform->setDefault('framework', 'none');
+        $mform->addHelpButton('framework', 'framework', 'local_rubricgenerator');
+
+
         // Hidden fields.
         $mform->addElement('hidden', 'areaid');
         $mform->setType('areaid', PARAM_INT);

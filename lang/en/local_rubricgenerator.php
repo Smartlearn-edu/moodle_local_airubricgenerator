@@ -42,6 +42,16 @@ $string['tone_academic'] = 'Academic (Formal & Rigorous)';
 $string['tone_professional'] = 'Professional (Industry-focused & Practical)';
 $string['tone_encouraging'] = 'Encouraging (Supportive & Growth-oriented)';
 $string['tone_strict'] = 'Strict (High Standards & Precise)';
+$string['framework'] = 'Educational Framework';
+$string['framework_help'] = 'Optionally align your rubric with established educational standards. This helps with accreditation requirements and pedagogical consistency.';
+$string['framework_none'] = 'None (General Purpose)';
+$string['framework_blooms'] = 'Bloom\'s Taxonomy (Cognitive Levels)';
+$string['framework_solo'] = 'SOLO Taxonomy (Structure of Learning)';
+$string['framework_aacu'] = 'AAC&U VALUE Rubrics (Higher Ed)';
+$string['framework_ib'] = 'IB Assessment Criteria';
+$string['framework_webb'] = 'Webb\'s Depth of Knowledge (DOK)';
+$string['framework_marzano'] = 'Marzano\'s Taxonomy';
+
 
 // Actions.
 $string['generate'] = 'Generate Rubric';

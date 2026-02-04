@@ -294,6 +294,66 @@ ASSIGNMENT DETAILS:
     ];
     $prompt .= "Desired Rubric Tone: " . ($tonedescription[$tone] ?? $tonedescription['academic']) . " Use language and descriptors consistent with this tone throughout the rubric.\n\n";
 
+    // Add Educational Framework alignment if selected.
+    $framework = $formdata->framework ?? 'none';
+    if ($framework !== 'none') {
+        $frameworkinstructions = [
+            'blooms' => "EDUCATIONAL FRAMEWORK: Bloom's Taxonomy
+Structure the rubric criteria to assess different cognitive levels:
+- Remember (recall facts and basic concepts)
+- Understand (explain ideas or concepts)
+- Apply (use information in new situations)
+- Analyze (draw connections among ideas)
+- Evaluate (justify a decision or course of action)
+- Create (produce new or original work)
+Include at least 2-3 criteria that explicitly target higher-order thinking (Analyze, Evaluate, Create).",
+
+            'solo' => "EDUCATIONAL FRAMEWORK: SOLO Taxonomy (Structure of Observed Learning Outcomes)
+Structure the rubric levels to reflect increasing complexity of understanding:
+- Prestructural (no understanding, missed the point)
+- Unistructural (one relevant aspect)
+- Multistructural (several relevant aspects, but not integrated)
+- Relational (integrated understanding, connections made)
+- Extended Abstract (generalizes to new domains, creates new ideas)
+Each criterion's levels should progress through these stages.",
+
+            'aacu' => "EDUCATIONAL FRAMEWORK: AAC&U VALUE Rubrics (Valid Assessment of Learning in Undergraduate Education)
+Follow the VALUE rubric structure used in higher education accreditation:
+- Use 4 performance levels: Capstone (4), Milestones (3, 2), and Benchmark (1)
+- Criteria should be comprehensive and assess multiple dimensions
+- Language should be appropriate for undergraduate assessment
+- Focus on transferable skills and integrative learning",
+
+            'ib' => "EDUCATIONAL FRAMEWORK: IB (International Baccalaureate) Assessment Criteria
+Follow IB assessment principles:
+- Use clear command terms (analyze, evaluate, discuss, explain)
+- Criteria should assess both knowledge and skills
+- Include criterion for critical thinking and inquiry
+- Levels should show clear progression with specific expectations
+- Consider including reflection and self-management where appropriate",
+
+            'webb' => "EDUCATIONAL FRAMEWORK: Webb's Depth of Knowledge (DOK)
+Structure criteria to assess different cognitive complexity levels:
+- Level 1: Recall and Reproduction (basic facts, simple procedures)
+- Level 2: Skills and Concepts (classify, organize, compare)
+- Level 3: Strategic Thinking (reasoning, planning, complex thinking)
+- Level 4: Extended Thinking (synthesis across disciplines, complex reasoning)
+Ensure the rubric includes criteria that assess DOK Levels 3 and 4.",
+
+            'marzano' => "EDUCATIONAL FRAMEWORK: Marzano's Taxonomy
+Structure criteria around Marzano's levels of processing:
+- Retrieval (recognizing, recalling, executing)
+- Comprehension (integrating, symbolizing)
+- Analysis (matching, classifying, analyzing errors, generalizing, specifying)
+- Knowledge Utilization (decision making, problem solving, experimenting, investigating)
+Include criteria that assess meta-cognitive and self-system thinking where appropriate.",
+        ];
+
+        if (isset($frameworkinstructions[$framework])) {
+            $prompt .= $frameworkinstructions[$framework] . "\n\n";
+        }
+    }
+
     // Add the response format instruction.
     $prompt .= "
 RESPONSE FORMAT:
