@@ -180,12 +180,19 @@ function local_rubricgenerator_get_assignment_context($cm, $context)
     }
 
     // Submission types from assign_plugin_config.
-    $submissionplugins = $DB->get_records('assign_plugin_config', [
+    // Note: value is a TEXT column, so we must use sql_compare_text().
+    $sql = "SELECT * FROM {assign_plugin_config}
+             WHERE assignment = :assignment
+               AND subtype = :subtype
+               AND name = :name
+               AND " . $DB->sql_compare_text('value') . " = :value";
+    $params = [
         'assignment' => $assign->id,
         'subtype' => 'assignsubmission',
         'name' => 'enabled',
         'value' => '1',
-    ]);
+    ];
+    $submissionplugins = $DB->get_records_sql($sql, $params);
 
     foreach ($submissionplugins as $plugin) {
         $pluginname = $plugin->plugin;
