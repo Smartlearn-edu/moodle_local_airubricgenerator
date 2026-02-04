@@ -1,0 +1,63 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+/**
+ * Language strings for AI Rubric Generator.
+ *
+ * @package   local_rubricgenerator
+ * @copyright 2025 Your Name
+ * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+$string['pluginname'] = 'AI Rubric Generator';
+$string['privacy:metadata'] = 'This plugin does not store any personal user data.';
+
+// Form labels.
+$string['generaterubric'] = 'Generate Rubric with AI';
+$string['numcriteria'] = 'Number of criteria';
+$string['numcriteria_help'] = 'Select the number of criteria for your rubric, or let AI decide based on the context.';
+$string['numlevels'] = 'Number of levels per criterion';
+$string['numlevels_help'] = 'Select the number of levels (performance descriptors) for each criterion.';
+$string['letaidecide'] = 'Let AI decide';
+$string['additionalcontext'] = 'Additional context for AI';
+$string['additionalcontext_help'] = 'Provide any additional information or instructions for the AI to consider when generating the rubric.';
+$string['useactivitydesc'] = 'Use activity description as context';
+$string['useactivitydesc_help'] = 'If enabled, the AI will use the activity description to generate a more relevant rubric.';
+
+// Actions.
+$string['generate'] = 'Generate Rubric';
+$string['cancel'] = 'Cancel';
+
+// Messages.
+$string['generatesuccess'] = 'Rubric generated successfully! Redirecting to grading management...';
+$string['errorrubricexists'] = 'A rubric is already defined for this activity. You cannot generate another one.';
+$string['rubricalreadydefined'] = 'A rubric is already defined for this activity. Generating a new one is not allowed.';
+$string['generatedrubricname'] = 'AI Generated Rubric ({$a})';
+$string['errorgeneration'] = 'An error occurred while generating the rubric.';
+
+// Capability.
+$string['rubricgenerator:generate'] = 'Generate rubrics using AI';
+
+// Assignment context display.
+$string['assignmentcontext'] = 'Assignment Context (will be sent to AI)';
+$string['maxgrade'] = 'Maximum Grade';
+$string['activityinstructions'] = 'Activity Instructions';
+$string['submissiontypes'] = 'Submission Types';
+$string['additionalfiles'] = 'Additional Files';
+$string['nodescription'] = 'No description provided';
+$string['noinstructions'] = 'No activity instructions provided';
+$string['nosubmissiontypes'] = 'No submission types configured';
+$string['nofiles'] = 'No additional files attached';
