@@ -210,6 +210,216 @@ function local_rubricgenerator_get_assignment_context($cm, $context)
     return $data;
 }
 
+/**
+ * Build the AI prompt from assignment context and form data.
+ *
+ * @param array $assignmentcontext Assignment context data.
+ * @param stdClass $formdata Form submission data.
+ * @return string The prompt to send to AI.
+ */
+function local_rubricgenerator_build_prompt($assignmentcontext, $formdata)
+{
+    $maxgrade = $assignmentcontext['maxgrade'];
+
+    // Determine criteria and levels count.
+    $numcriteria = (int) $formdata->numcriteria;
+    $numlevels = (int) $formdata->numlevels;
+
+    $criteriainstruction = $numcriteria > 0
+        ? "Create exactly {$numcriteria} criteria."
+        : "Decide the appropriate number of criteria based on the assignment (typically 3-6).";
+
+    $levelsinstruction = $numlevels > 0
+        ? "Each criterion should have exactly {$numlevels} levels."
+        : "Decide the appropriate number of levels for each criterion (typically 4-5).";
+
+    // Build the prompt.
+    $prompt = "You are an educational assessment expert. Generate a grading rubric for the following assignment.
+
+IMPORTANT REQUIREMENTS:
+1. The total maximum points across all criteria must equal exactly {$maxgrade} points.
+2. {$criteriainstruction}
+3. {$levelsinstruction}
+4. Each level within a criterion must have a unique score.
+5. The highest level in each criterion should have the maximum score for that criterion.
+6. The lowest level should always be 0 points.
+7. Scores should be distributed evenly between levels.
+
+ASSIGNMENT DETAILS:
+";
+
+    // Add description if available.
+    if (!empty($assignmentcontext['description'])) {
+        $description = strip_tags($assignmentcontext['description']);
+        $prompt .= "Description: {$description}\n\n";
+    }
+
+    // Add activity instructions if available.
+    if (!empty($assignmentcontext['activity'])) {
+        $activity = strip_tags($assignmentcontext['activity']);
+        $prompt .= "Activity Instructions: {$activity}\n\n";
+    }
+
+    // Add submission types.
+    if (!empty($assignmentcontext['submissiontypes'])) {
+        $types = implode(', ', $assignmentcontext['submissiontypes']);
+        $prompt .= "Submission Types: {$types}\n\n";
+    }
+
+    // Add files if any.
+    if (!empty($assignmentcontext['files'])) {
+        $files = implode(', ', $assignmentcontext['files']);
+        $prompt .= "Attached Files: {$files}\n\n";
+    }
+
+    // Add teacher's additional context.
+    if (!empty($formdata->additionalcontext)) {
+        $prompt .= "Additional Instructions from Teacher: {$formdata->additionalcontext}\n\n";
+    }
+
+    // Add the response format instruction.
+    $prompt .= "
+RESPONSE FORMAT:
+You MUST respond with ONLY a valid JSON object. Do not include any explanation, markdown, or other text.
+The JSON must follow this exact structure:
+{
+    \"Criterion Name 1\": [
+        {\"definition\": \"Description of highest level\", \"score\": 25},
+        {\"definition\": \"Description of next level\", \"score\": 20},
+        {\"definition\": \"Description of lower level\", \"score\": 15},
+        {\"definition\": \"Description of lowest level\", \"score\": 0}
+    ],
+    \"Criterion Name 2\": [
+        {\"definition\": \"Description of highest level\", \"score\": 25},
+        {\"definition\": \"Description of next level\", \"score\": 20},
+        {\"definition\": \"Description of lower level\", \"score\": 15},
+        {\"definition\": \"Description of lowest level\", \"score\": 0}
+    ]
+}
+
+Remember: The sum of the highest scores from each criterion MUST equal exactly {$maxgrade} points.
+Generate the rubric now:";
+
+    return $prompt;
+}
+
+/**
+ * Generate rubric using Moodle Core AI.
+ *
+ * @param int $contextid The context ID.
+ * @param string $prompt The prompt to send to AI.
+ * @return array|null The rubric array or null on failure.
+ */
+function local_rubricgenerator_generate_with_ai($contextid, $prompt)
+{
+    global $USER;
+
+    try {
+        // Check if the AI subsystem classes exist (Moodle 4.5+).
+        if (!class_exists('\\core_ai\\manager')) {
+            debugging('Moodle Core AI subsystem not available. Requires Moodle 4.5+.', DEBUG_DEVELOPER);
+            return null;
+        }
+
+        // Create the generate_text action.
+        $action = new \core_ai\aiactions\generate_text(
+            contextid: $contextid,
+            userid: $USER->id,
+            prompttext: $prompt
+        );
+
+        // Get the AI manager and process the action.
+        $manager = \core\di::get(\core_ai\manager::class);
+        $response = $manager->process_action($action);
+
+        // Check if the response was successful.
+        if (!$response->get_success()) {
+            $errorcode = $response->get_errorcode();
+            $errormessage = $response->get_errormessage();
+            debugging("AI generation failed: [{$errorcode}] {$errormessage}", DEBUG_DEVELOPER);
+            return null;
+        }
+
+        // Get the response data.
+        $responsedata = $response->get_response_data();
+        $generatedtext = $responsedata['generatedcontent'] ?? '';
+
+        if (empty($generatedtext)) {
+            debugging('AI returned empty response.', DEBUG_DEVELOPER);
+            return null;
+        }
+
+        // Parse the JSON response.
+        $rubric = local_rubricgenerator_parse_ai_response($generatedtext);
+
+        return $rubric;
+    } catch (Exception $e) {
+        debugging('AI generation exception: ' . $e->getMessage(), DEBUG_DEVELOPER);
+        return null;
+    }
+}
+
+/**
+ * Parse the AI response text to extract the rubric JSON.
+ *
+ * @param string $responsetext The raw response from AI.
+ * @return array|null The parsed rubric array or null on failure.
+ */
+function local_rubricgenerator_parse_ai_response($responsetext)
+{
+    // Try to extract JSON from the response.
+    // Sometimes AI wraps JSON in markdown code blocks.
+    $jsontext = $responsetext;
+
+    // Remove markdown code block if present.
+    if (preg_match('/```(?:json)?\s*([\s\S]*?)\s*```/', $responsetext, $matches)) {
+        $jsontext = $matches[1];
+    }
+
+    // Try to find JSON object in the text.
+    if (preg_match('/\{[\s\S]*\}/', $jsontext, $matches)) {
+        $jsontext = $matches[0];
+    }
+
+    // Decode the JSON.
+    $rubric = json_decode($jsontext, true);
+
+    if (json_last_error() !== JSON_ERROR_NONE) {
+        debugging('Failed to parse AI response as JSON: ' . json_last_error_msg(), DEBUG_DEVELOPER);
+        debugging('Raw response: ' . substr($responsetext, 0, 500), DEBUG_DEVELOPER);
+        return null;
+    }
+
+    // Validate the rubric structure.
+    if (!is_array($rubric) || empty($rubric)) {
+        debugging('Invalid rubric structure: not an array or empty.', DEBUG_DEVELOPER);
+        return null;
+    }
+
+    // Validate each criterion has the required structure.
+    foreach ($rubric as $criterionname => $levels) {
+        if (!is_array($levels) || empty($levels)) {
+            debugging("Invalid criterion '{$criterionname}': levels not an array or empty.", DEBUG_DEVELOPER);
+            return null;
+        }
+
+        foreach ($levels as $index => $level) {
+            if (!isset($level['definition']) || !isset($level['score'])) {
+                debugging("Invalid level in criterion '{$criterionname}': missing definition or score.", DEBUG_DEVELOPER);
+                return null;
+            }
+
+            // Ensure score is numeric.
+            if (!is_numeric($level['score'])) {
+                debugging("Invalid score in criterion '{$criterionname}': not numeric.", DEBUG_DEVELOPER);
+                return null;
+            }
+        }
+    }
+
+    return $rubric;
+}
+
 // Create and display form.
 $mform = new generate_form(null, [
     'areaid' => $areaid,
