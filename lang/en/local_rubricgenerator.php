@@ -67,3 +67,19 @@ $string['nodescription'] = 'No description provided';
 $string['noinstructions'] = 'No activity instructions provided';
 $string['nosubmissiontypes'] = 'No submission types configured';
 $string['nofiles'] = 'No additional files attached';
+
+// Preview and Refinement.
+$string['rubricpreview'] = 'Generated Rubric Preview';
+$string['rubricpreview_desc'] = 'Review the AI-generated rubric below. You can refine it by describing changes, or save it directly to your assignment.';
+$string['refineprompt'] = 'Describe changes you\'d like';
+$string['refineprompt_help'] = 'Tell the AI what to change. For example: "Make the grammar criterion worth less points" or "Add a criterion for creativity".';
+$string['refinerubric'] = 'Refine with AI';
+$string['saverubric'] = 'Save to Moodle';
+$string['startover'] = 'Start Over';
+$string['criterion'] = 'Criterion';
+$string['levels'] = 'Levels';
+$string['points'] = 'points';
+$string['refining'] = 'Refining rubric...';
+$string['totalpoints'] = 'Total Points';
+$string['refinementsuccess'] = 'Rubric refined successfully! Review the changes below.';
+$string['refineerror'] = 'Failed to refine the rubric. Please try a different request.';

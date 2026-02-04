@@ -437,6 +437,11 @@ function local_rubricgenerator_parse_ai_response($responsetext)
     return $rubric;
 }
 
+// Handle different actions based on submitted data.
+$action = optional_param('action', '', PARAM_ALPHA);
+$rubricjson = optional_param('rubricjson', '', PARAM_RAW);
+$refinerequest = optional_param('refinerequest', '', PARAM_TEXT);
+
 // Create and display form.
 $mform = new generate_form(null, [
     'areaid' => $areaid,
@@ -451,22 +456,12 @@ $mform->set_data([
     'returnurl' => $returnurl,
 ]);
 
-if ($mform->is_cancelled()) {
-    redirect($returnurl);
-} else if ($data = $mform->get_data()) {
-    // Process form submission - generate rubric using AI.
+// Handle "Save to Moodle" action.
+if ($action === 'save' && !empty($rubricjson)) {
+    require_sesskey();
 
-    // Build the prompt for AI.
-    $prompt = local_rubricgenerator_build_prompt($assignmentcontext, $data);
-
-    // Call the AI manager.
-    $rubric = local_rubricgenerator_generate_with_ai($contextid, $prompt);
-
-    if ($rubric === null) {
-        // AI generation failed, show error.
-        echo $OUTPUT->notification(get_string('errorgeneration', 'local_rubricgenerator'), 'notifyproblem');
-        $mform->display();
-    } else {
+    $rubric = json_decode($rubricjson, true);
+    if ($rubric && is_array($rubric)) {
         // Create the grading definition.
         $definition = new stdClass();
         $definition->areaid = $areaid;
@@ -494,7 +489,7 @@ if ($mform->is_cancelled()) {
         ]);
         $definitionid = $DB->insert_record('grading_definitions', $definition);
 
-        // Create criteria and levels from AI response.
+        // Create criteria and levels from rubric.
         $criteriaorder = 0;
         foreach ($rubric as $criteriontext => $levels) {
             $criterion = new stdClass();
@@ -524,8 +519,55 @@ if ($mform->is_cancelled()) {
 
         $manageurl = new moodle_url('/grade/grading/manage.php', ['areaid' => $areaid]);
         echo html_writer::script(
-            "setTimeout(function(){ window.location.href = '" . $manageurl->out(false) . "'; }, 3000);"
+            "setTimeout(function(){ window.location.href = '" . $manageurl->out(false) . "'; }, 2000);"
         );
+        echo $OUTPUT->footer();
+        exit;
+    }
+}
+
+// Handle "Refine" action.
+if ($action === 'refine' && !empty($rubricjson) && !empty($refinerequest)) {
+    require_sesskey();
+
+    $oldrubric = json_decode($rubricjson, true);
+    if ($oldrubric && is_array($oldrubric)) {
+        // Build refinement prompt.
+        $refineprompt = local_rubricgenerator_build_refine_prompt($oldrubric, $refinerequest, $assignmentcontext);
+        $rubric = local_rubricgenerator_generate_with_ai($contextid, $refineprompt);
+
+        if ($rubric === null) {
+            echo $OUTPUT->notification(get_string('refineerror', 'local_rubricgenerator'), 'notifyproblem');
+            $rubric = $oldrubric; // Keep the old rubric.
+        } else {
+            echo $OUTPUT->notification(get_string('refinementsuccess', 'local_rubricgenerator'), 'notifysuccess');
+        }
+
+        // Show preview with refined rubric.
+        local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $returnurl);
+        echo $OUTPUT->footer();
+        exit;
+    }
+}
+
+if ($mform->is_cancelled()) {
+    redirect($returnurl);
+} else if ($data = $mform->get_data()) {
+    // Process form submission - generate rubric using AI.
+
+    // Build the prompt for AI.
+    $prompt = local_rubricgenerator_build_prompt($assignmentcontext, $data);
+
+    // Call the AI manager.
+    $rubric = local_rubricgenerator_generate_with_ai($contextid, $prompt);
+
+    if ($rubric === null) {
+        // AI generation failed, show error.
+        echo $OUTPUT->notification(get_string('errorgeneration', 'local_rubricgenerator'), 'notifyproblem');
+        $mform->display();
+    } else {
+        // Show preview instead of saving immediately.
+        local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $returnurl);
     }
 } else {
     // Display form.
@@ -533,3 +575,255 @@ if ($mform->is_cancelled()) {
 }
 
 echo $OUTPUT->footer();
+
+/**
+ * Build the AI prompt for refining an existing rubric.
+ *
+ * @param array $rubric The current rubric data.
+ * @param string $request The teacher's refinement request.
+ * @param array $assignmentcontext The assignment context data.
+ * @return string The refinement prompt.
+ */
+function local_rubricgenerator_build_refine_prompt($rubric, $request, $assignmentcontext)
+{
+    $maxgrade = $assignmentcontext['maxgrade'];
+
+    // Convert current rubric to readable format.
+    $currentrubric = "CURRENT RUBRIC:\n";
+    foreach ($rubric as $criterionname => $levels) {
+        $currentrubric .= "\nCriterion: {$criterionname}\n";
+        foreach ($levels as $level) {
+            $currentrubric .= "  - {$level['score']} points: {$level['definition']}\n";
+        }
+    }
+
+    $prompt = "You are an educational assessment expert helping to refine a grading rubric.
+
+{$currentrubric}
+
+TEACHER'S REQUESTED CHANGES:
+{$request}
+
+IMPORTANT REQUIREMENTS:
+1. The total maximum points across all criteria must still equal exactly {$maxgrade} points.
+2. Apply the teacher's requested changes as accurately as possible.
+3. Keep criteria and levels that were not mentioned in the change request.
+4. Maintain the same JSON structure as before.
+5. Each level within a criterion must have a unique score.
+6. The lowest level should always be 0 points.
+
+RESPONSE FORMAT:
+You MUST respond with ONLY a valid JSON object. Do not include any explanation, markdown, or other text.
+The JSON must follow this exact structure:
+{
+    \"Criterion Name 1\": [
+        {\"definition\": \"Description of highest level\", \"score\": 25},
+        {\"definition\": \"Description of next level\", \"score\": 20},
+        {\"definition\": \"Description of lower level\", \"score\": 15},
+        {\"definition\": \"Description of lowest level\", \"score\": 0}
+    ]
+}
+
+Generate the refined rubric now:";
+
+    return $prompt;
+}
+
+/**
+ * Display the rubric preview with refinement options.
+ *
+ * @param array $rubric The rubric data.
+ * @param int $areaid The grading area ID.
+ * @param int $contextid The context ID.
+ * @param string $returnurl The return URL.
+ */
+function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $returnurl)
+{
+    global $OUTPUT;
+
+    // Header.
+    echo html_writer::tag('h3', get_string('rubricpreview', 'local_rubricgenerator'));
+    echo html_writer::tag(
+        'p',
+        get_string('rubricpreview_desc', 'local_rubricgenerator'),
+        ['class' => 'text-muted']
+    );
+
+    // Calculate total points.
+    $totalpoints = 0;
+    foreach ($rubric as $levels) {
+        $maxscore = 0;
+        foreach ($levels as $level) {
+            if ($level['score'] > $maxscore) {
+                $maxscore = $level['score'];
+            }
+        }
+        $totalpoints += $maxscore;
+    }
+
+    // Display total points.
+    echo html_writer::tag(
+        'p',
+        html_writer::tag('strong', get_string('totalpoints', 'local_rubricgenerator') . ': ') . $totalpoints,
+        ['style' => 'font-size: 1.1em; margin-bottom: 15px;']
+    );
+
+    // Display rubric as styled cards.
+    echo html_writer::start_tag('div', ['class' => 'rubric-preview', 'style' => 'margin: 20px 0;']);
+
+    foreach ($rubric as $criterionname => $levels) {
+        // Criterion header.
+        echo html_writer::start_div('criterion-card', [
+            'style' => 'margin-bottom: 20px; border: 1px solid #dee2e6; border-radius: 8px; overflow: hidden;'
+        ]);
+
+        echo html_writer::tag('div', s($criterionname), [
+            'style' => 'background: #0073aa; color: white; padding: 12px 15px; font-weight: bold; font-size: 1.1em;'
+        ]);
+
+        // Levels container.
+        echo html_writer::start_div('levels-container', [
+            'style' => 'display: flex; flex-wrap: wrap;'
+        ]);
+
+        // Sort levels by score descending.
+        usort($levels, function ($a, $b) {
+            return $b['score'] - $a['score'];
+        });
+
+        foreach ($levels as $level) {
+            $bgcolor = $level['score'] == 0 ? '#f8d7da' : '#f8f9fa';
+            echo html_writer::start_div('level-item', [
+                'style' => "flex: 1; min-width: 200px; padding: 12px; border-right: 1px solid #dee2e6; background: {$bgcolor};"
+            ]);
+
+            echo html_writer::tag(
+                'div',
+                html_writer::tag('strong', $level['score'] . ' ' . get_string('points', 'local_rubricgenerator')),
+                ['style' => 'margin-bottom: 8px; color: #0073aa;']
+            );
+
+            echo html_writer::tag('div', s($level['definition']), [
+                'style' => 'font-size: 0.9em; line-height: 1.4;'
+            ]);
+
+            echo html_writer::end_div();
+        }
+
+        echo html_writer::end_div(); // levels-container.
+        echo html_writer::end_div(); // criterion-card.
+    }
+
+    echo html_writer::end_tag('div'); // rubric-preview.
+
+    // Refinement form.
+    echo html_writer::start_tag('div', [
+        'class' => 'refine-section',
+        'style' => 'margin: 30px 0; padding: 20px; background: #e7f3ff; border-radius: 8px; border: 1px solid #b3d7ff;'
+    ]);
+
+    echo html_writer::tag('h4', '💬 ' . get_string('refineprompt', 'local_rubricgenerator'), [
+        'style' => 'margin-top: 0;'
+    ]);
+
+    $pageurl = new moodle_url('/local/rubricgenerator/generate.php', [
+        'areaid' => $areaid,
+        'contextid' => $contextid,
+        'returnurl' => $returnurl,
+    ]);
+
+    echo html_writer::start_tag('form', [
+        'method' => 'post',
+        'action' => $pageurl->out(false),
+    ]);
+
+    echo html_writer::empty_tag('input', [
+        'type' => 'hidden',
+        'name' => 'sesskey',
+        'value' => sesskey(),
+    ]);
+
+    echo html_writer::empty_tag('input', [
+        'type' => 'hidden',
+        'name' => 'rubricjson',
+        'value' => json_encode($rubric),
+    ]);
+
+    echo html_writer::empty_tag('input', [
+        'type' => 'hidden',
+        'name' => 'areaid',
+        'value' => $areaid,
+    ]);
+
+    echo html_writer::empty_tag('input', [
+        'type' => 'hidden',
+        'name' => 'contextid',
+        'value' => $contextid,
+    ]);
+
+    echo html_writer::empty_tag('input', [
+        'type' => 'hidden',
+        'name' => 'returnurl',
+        'value' => $returnurl,
+    ]);
+
+    // Refinement text area.
+    echo html_writer::tag('textarea', '', [
+        'name' => 'refinerequest',
+        'rows' => 3,
+        'style' => 'width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; margin-bottom: 15px;',
+        'placeholder' => 'E.g., "Make the grammar criterion worth only 10 points" or "Add a new criterion for Creativity"',
+    ]);
+
+    // Buttons container.
+    echo html_writer::start_div('button-group', ['style' => 'display: flex; gap: 10px; flex-wrap: wrap;']);
+
+    // Refine button.
+    echo html_writer::empty_tag('input', [
+        'type' => 'submit',
+        'name' => 'action',
+        'value' => 'refine',
+        'class' => 'btn btn-secondary',
+        'style' => 'background: #6c757d; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer;',
+    ]);
+
+    echo html_writer::end_tag('form');
+
+    // Save form (separate to have different action).
+    echo html_writer::start_tag('form', [
+        'method' => 'post',
+        'action' => $pageurl->out(false),
+        'style' => 'display: inline;',
+    ]);
+
+    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
+    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'rubricjson', 'value' => json_encode($rubric)]);
+    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'areaid', 'value' => $areaid]);
+    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'contextid', 'value' => $contextid]);
+    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'returnurl', 'value' => $returnurl]);
+
+    echo html_writer::empty_tag('input', [
+        'type' => 'submit',
+        'name' => 'action',
+        'value' => 'save',
+        'class' => 'btn btn-primary',
+        'style' => 'background: #0073aa; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer;',
+    ]);
+
+    echo html_writer::end_tag('form');
+
+    // Start over link.
+    $startoverurl = new moodle_url('/local/rubricgenerator/generate.php', [
+        'areaid' => $areaid,
+        'contextid' => $contextid,
+        'returnurl' => $returnurl,
+    ]);
+
+    echo html_writer::link($startoverurl, get_string('startover', 'local_rubricgenerator'), [
+        'class' => 'btn btn-link',
+        'style' => 'color: #dc3545; padding: 10px 20px;',
+    ]);
+
+    echo html_writer::end_div(); // button-group.
+    echo html_writer::end_tag('div'); // refine-section.
+}
