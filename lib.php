@@ -81,3 +81,110 @@ function local_rubricgenerator_extend_settings_navigation(settings_navigation $s
         new pix_icon('i/report', '')
     );
 }
+
+/**
+ * Get the configured rubric tones from plugin settings.
+ *
+ * @return array Array of tones with 'key', 'name', 'prompt'.
+ */
+function local_rubricgenerator_get_tones()
+{
+    $config = get_config('local_rubricgenerator', 'tones');
+    if (empty($config)) {
+        // Return default if not configured.
+        return [
+            ['key' => 'none', 'name' => 'None (Default)', 'prompt' => ''],
+            ['key' => 'academic', 'name' => 'Academic (Formal & Rigorous)', 'prompt' => 'Use formal, scholarly language with precise terminology. Emphasize critical thinking, evidence-based analysis, and intellectual rigor. The tone should be objective and analytical.'],
+        ];
+    }
+
+    $tones = json_decode($config, true);
+    return is_array($tones) ? $tones : [];
+}
+
+/**
+ * Get tones formatted for a form select element.
+ *
+ * @return array Key => Name pairs for select dropdown.
+ */
+function local_rubricgenerator_get_tone_options()
+{
+    $tones = local_rubricgenerator_get_tones();
+    $options = [];
+    foreach ($tones as $tone) {
+        if (isset($tone['key']) && isset($tone['name'])) {
+            $options[$tone['key']] = $tone['name'];
+        }
+    }
+    return $options;
+}
+
+/**
+ * Get the prompt for a specific tone.
+ *
+ * @param string $key The tone key.
+ * @return string The prompt instruction, or empty string.
+ */
+function local_rubricgenerator_get_tone_prompt($key)
+{
+    $tones = local_rubricgenerator_get_tones();
+    foreach ($tones as $tone) {
+        if (isset($tone['key']) && $tone['key'] === $key) {
+            return $tone['prompt'] ?? '';
+        }
+    }
+    return '';
+}
+
+/**
+ * Get the configured educational frameworks from plugin settings.
+ *
+ * @return array Array of frameworks with 'key', 'name', 'prompt'.
+ */
+function local_rubricgenerator_get_frameworks()
+{
+    $config = get_config('local_rubricgenerator', 'frameworks');
+    if (empty($config)) {
+        // Return default if not configured.
+        return [
+            ['key' => 'none', 'name' => 'None (General Purpose)', 'prompt' => ''],
+        ];
+    }
+
+    $frameworks = json_decode($config, true);
+    return is_array($frameworks) ? $frameworks : [];
+}
+
+/**
+ * Get frameworks formatted for a form select element.
+ *
+ * @return array Key => Name pairs for select dropdown.
+ */
+function local_rubricgenerator_get_framework_options()
+{
+    $frameworks = local_rubricgenerator_get_frameworks();
+    $options = [];
+    foreach ($frameworks as $framework) {
+        if (isset($framework['key']) && isset($framework['name'])) {
+            $options[$framework['key']] = $framework['name'];
+        }
+    }
+    return $options;
+}
+
+/**
+ * Get the prompt for a specific framework.
+ *
+ * @param string $key The framework key.
+ * @return string The prompt instruction, or empty string.
+ */
+function local_rubricgenerator_get_framework_prompt($key)
+{
+    $frameworks = local_rubricgenerator_get_frameworks();
+    foreach ($frameworks as $framework) {
+        if (isset($framework['key']) && $framework['key'] === $key) {
+            return $framework['prompt'] ?? '';
+        }
+    }
+    return '';
+}

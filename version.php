@@ -25,9 +25,9 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_rubricgenerator';
-$plugin->version   = 2025020401;
+$plugin->version   = 2025020501;
 $plugin->requires  = 2022111500; // Moodle 4.1+.
 $plugin->maturity  = MATURITY_ALPHA;
-$plugin->release   = '0.1.0';
+$plugin->release   = '0.3.0';
 
 $plugin->dependencies = [];

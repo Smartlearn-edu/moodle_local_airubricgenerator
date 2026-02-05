@@ -102,13 +102,8 @@ class generate_form extends moodleform
         $mform->setDefault('useactivitydesc', 1);
         $mform->addHelpButton('useactivitydesc', 'useactivitydesc', 'local_rubricgenerator');
 
-        // Rubric Tone options.
-        $toneoptions = [
-            'academic'     => get_string('tone_academic', 'local_rubricgenerator'),
-            'professional' => get_string('tone_professional', 'local_rubricgenerator'),
-            'encouraging'  => get_string('tone_encouraging', 'local_rubricgenerator'),
-            'strict'       => get_string('tone_strict', 'local_rubricgenerator'),
-        ];
+        // Rubric Tone options (loaded from admin settings).
+        $toneoptions = local_rubricgenerator_get_tone_options();
 
         $mform->addElement(
             'select',
@@ -116,19 +111,13 @@ class generate_form extends moodleform
             get_string('rubrictone', 'local_rubricgenerator'),
             $toneoptions
         );
-        $mform->setDefault('rubrictone', 'academic');
+        // Default to first option (should be 'none' or 'academic').
+        $tonekeys = array_keys($toneoptions);
+        $mform->setDefault('rubrictone', $tonekeys[0] ?? 'none');
         $mform->addHelpButton('rubrictone', 'rubrictone', 'local_rubricgenerator');
 
-        // Educational Framework options.
-        $frameworkoptions = [
-            'none'    => get_string('framework_none', 'local_rubricgenerator'),
-            'blooms'  => get_string('framework_blooms', 'local_rubricgenerator'),
-            'solo'    => get_string('framework_solo', 'local_rubricgenerator'),
-            'aacu'    => get_string('framework_aacu', 'local_rubricgenerator'),
-            'ib'      => get_string('framework_ib', 'local_rubricgenerator'),
-            'webb'    => get_string('framework_webb', 'local_rubricgenerator'),
-            'marzano' => get_string('framework_marzano', 'local_rubricgenerator'),
-        ];
+        // Educational Framework options (loaded from admin settings).
+        $frameworkoptions = local_rubricgenerator_get_framework_options();
 
         $mform->addElement(
             'select',

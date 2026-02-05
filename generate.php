@@ -284,74 +284,18 @@ ASSIGNMENT DETAILS:
         $prompt .= "Additional Instructions from Teacher: {$formdata->additionalcontext}\n\n";
     }
 
-    // Add Rubric Tone.
-    $tone = $formdata->rubrictone ?? 'academic';
-    $tonedescription = [
-        'academic'     => 'Academic (Formal, rigorous, and scholarly).',
-        'professional' => 'Professional (Industry-focused, practical, and workforce-ready).',
-        'encouraging'  => 'Encouraging (Supportive, growth-oriented, and student-friendly).',
-        'strict'       => 'Strict (High standards, precise, and uncompromising).',
-    ];
-    $prompt .= "Desired Rubric Tone: " . ($tonedescription[$tone] ?? $tonedescription['academic']) . " Use language and descriptors consistent with this tone throughout the rubric.\n\n";
+    // Add Rubric Tone (from admin settings).
+    $tone = $formdata->rubrictone ?? 'none';
+    $toneprompt = local_rubricgenerator_get_tone_prompt($tone);
+    if (!empty($toneprompt)) {
+        $prompt .= "RUBRIC TONE:\n{$toneprompt}\nUse language and descriptors consistent with this tone throughout the rubric.\n\n";
+    }
 
-    // Add Educational Framework alignment if selected.
+    // Add Educational Framework alignment (from admin settings).
     $framework = $formdata->framework ?? 'none';
-    if ($framework !== 'none') {
-        $frameworkinstructions = [
-            'blooms' => "EDUCATIONAL FRAMEWORK: Bloom's Taxonomy
-Structure the rubric criteria to assess different cognitive levels:
-- Remember (recall facts and basic concepts)
-- Understand (explain ideas or concepts)
-- Apply (use information in new situations)
-- Analyze (draw connections among ideas)
-- Evaluate (justify a decision or course of action)
-- Create (produce new or original work)
-Include at least 2-3 criteria that explicitly target higher-order thinking (Analyze, Evaluate, Create).",
-
-            'solo' => "EDUCATIONAL FRAMEWORK: SOLO Taxonomy (Structure of Observed Learning Outcomes)
-Structure the rubric levels to reflect increasing complexity of understanding:
-- Prestructural (no understanding, missed the point)
-- Unistructural (one relevant aspect)
-- Multistructural (several relevant aspects, but not integrated)
-- Relational (integrated understanding, connections made)
-- Extended Abstract (generalizes to new domains, creates new ideas)
-Each criterion's levels should progress through these stages.",
-
-            'aacu' => "EDUCATIONAL FRAMEWORK: AAC&U VALUE Rubrics (Valid Assessment of Learning in Undergraduate Education)
-Follow the VALUE rubric structure used in higher education accreditation:
-- Use 4 performance levels: Capstone (4), Milestones (3, 2), and Benchmark (1)
-- Criteria should be comprehensive and assess multiple dimensions
-- Language should be appropriate for undergraduate assessment
-- Focus on transferable skills and integrative learning",
-
-            'ib' => "EDUCATIONAL FRAMEWORK: IB (International Baccalaureate) Assessment Criteria
-Follow IB assessment principles:
-- Use clear command terms (analyze, evaluate, discuss, explain)
-- Criteria should assess both knowledge and skills
-- Include criterion for critical thinking and inquiry
-- Levels should show clear progression with specific expectations
-- Consider including reflection and self-management where appropriate",
-
-            'webb' => "EDUCATIONAL FRAMEWORK: Webb's Depth of Knowledge (DOK)
-Structure criteria to assess different cognitive complexity levels:
-- Level 1: Recall and Reproduction (basic facts, simple procedures)
-- Level 2: Skills and Concepts (classify, organize, compare)
-- Level 3: Strategic Thinking (reasoning, planning, complex thinking)
-- Level 4: Extended Thinking (synthesis across disciplines, complex reasoning)
-Ensure the rubric includes criteria that assess DOK Levels 3 and 4.",
-
-            'marzano' => "EDUCATIONAL FRAMEWORK: Marzano's Taxonomy
-Structure criteria around Marzano's levels of processing:
-- Retrieval (recognizing, recalling, executing)
-- Comprehension (integrating, symbolizing)
-- Analysis (matching, classifying, analyzing errors, generalizing, specifying)
-- Knowledge Utilization (decision making, problem solving, experimenting, investigating)
-Include criteria that assess meta-cognitive and self-system thinking where appropriate.",
-        ];
-
-        if (isset($frameworkinstructions[$framework])) {
-            $prompt .= $frameworkinstructions[$framework] . "\n\n";
-        }
+    $frameworkprompt = local_rubricgenerator_get_framework_prompt($framework);
+    if (!empty($frameworkprompt)) {
+        $prompt .= $frameworkprompt . "\n\n";
     }
 
     // Add the response format instruction.
@@ -497,6 +441,178 @@ function local_rubricgenerator_parse_ai_response($responsetext)
     return $rubric;
 }
 
+/**
+ * Build prompt for pre-pilot grading test.
+ *
+ * @param array $rubric The rubric to test.
+ * @param string $submissiontext The student submission text.
+ * @return string The prompt for AI grading.
+ */
+function local_rubricgenerator_build_prepilot_prompt($rubric, $submissiontext)
+{
+    // Convert rubric to readable format for AI.
+    $rubrictext = "";
+    foreach ($rubric as $criterionname => $levels) {
+        $rubrictext .= "\nCriterion: {$criterionname}\n";
+        foreach ($levels as $level) {
+            $rubrictext .= "  - {$level['score']} points: {$level['definition']}\n";
+        }
+    }
+
+    $prompt = "You are an expert grader. Your task is to grade a student submission using the provided rubric.
+
+RUBRIC:
+{$rubrictext}
+
+STUDENT SUBMISSION:
+{$submissiontext}
+
+GRADING INSTRUCTIONS:
+1. For each criterion in the rubric, select the most appropriate level based on the submission.
+2. Provide a brief 1-2 sentence justification for each score.
+3. Identify any issues where the rubric criteria are ambiguous or difficult to apply.
+4. Calculate the total score.
+
+RESPONSE FORMAT:
+You MUST respond with ONLY a valid JSON object. Do not include any explanation, markdown, or other text.
+The JSON must follow this exact structure:
+{
+    \"total_score\": 72,
+    \"total_possible\": 100,
+    \"criteria\": [
+        {
+            \"name\": \"Criterion Name\",
+            \"score\": 18,
+            \"max_score\": 25,
+            \"level_selected\": \"Description of selected level\",
+            \"reasoning\": \"Brief explanation of why this level was selected\"
+        }
+    ],
+    \"issues\": [\"Any issues with applying the rubric, or empty array if none\"]
+}
+
+Grade the submission now:";
+
+    return $prompt;
+}
+
+/**
+ * Display pre-pilot grading results.
+ *
+ * @param array $results The grading results from AI.
+ * @param array $rubric The original rubric (for reference).
+ */
+function local_rubricgenerator_display_prepilot_results($results, $rubric)
+{
+    // Validate results structure.
+    if (!isset($results['total_score']) || !isset($results['criteria'])) {
+        echo html_writer::tag('div', get_string('prepilot_error', 'local_rubricgenerator'), [
+            'class' => 'alert alert-danger'
+        ]);
+        return;
+    }
+
+    // Results container.
+    echo html_writer::start_tag('div', [
+        'class' => 'prepilot-results',
+        'style' => 'margin: 20px 0; padding: 20px; background: #d4edda; border-radius: 8px; border: 1px solid #28a745;'
+    ]);
+
+    echo html_writer::tag('h4', '📊 ' . get_string('prepilot_results', 'local_rubricgenerator'), [
+        'style' => 'margin-top: 0; color: #155724;'
+    ]);
+
+    // Overall score.
+    $totalscore = $results['total_score'] ?? 0;
+    $totalpossible = $results['total_possible'] ?? 100;
+    $percentage = $totalpossible > 0 ? round(($totalscore / $totalpossible) * 100) : 0;
+
+    $gradecolor = '#28a745'; // Green.
+    if ($percentage < 50) {
+        $gradecolor = '#dc3545'; // Red.
+    } else if ($percentage < 70) {
+        $gradecolor = '#ffc107'; // Yellow.
+    }
+
+    echo html_writer::tag(
+        'div',
+        html_writer::tag('strong', get_string('prepilot_predicted_grade', 'local_rubricgenerator') . ': ') .
+            html_writer::tag('span', "{$totalscore}/{$totalpossible} ({$percentage}%)", [
+                'style' => "font-size: 1.5em; color: {$gradecolor};"
+            ]),
+        ['style' => 'margin-bottom: 20px;']
+    );
+
+    // Individual criteria.
+    if (!empty($results['criteria'])) {
+        foreach ($results['criteria'] as $criterion) {
+            $name = $criterion['name'] ?? 'Unknown';
+            $score = $criterion['score'] ?? 0;
+            $maxscore = $criterion['max_score'] ?? 0;
+            $level = $criterion['level_selected'] ?? '';
+            $reasoning = $criterion['reasoning'] ?? '';
+
+            echo html_writer::start_div('criterion-result', [
+                'style' => 'margin-bottom: 15px; padding: 10px; background: white; border-radius: 4px; border-left: 4px solid #28a745;'
+            ]);
+
+            echo html_writer::tag(
+                'div',
+                html_writer::tag('strong', s($name)) . ' — ' .
+                    html_writer::tag('span', "{$score}/{$maxscore}", ['style' => 'color: #0073aa;']),
+                ['style' => 'margin-bottom: 5px;']
+            );
+
+            if (!empty($level)) {
+                echo html_writer::tag(
+                    'div',
+                    html_writer::tag('em', get_string('prepilot_level_selected', 'local_rubricgenerator') . ': ') . s($level),
+                    ['style' => 'font-size: 0.9em; color: #666;']
+                );
+            }
+
+            if (!empty($reasoning)) {
+                echo html_writer::tag(
+                    'div',
+                    html_writer::tag('em', get_string('prepilot_reasoning', 'local_rubricgenerator') . ': ') . s($reasoning),
+                    ['style' => 'font-size: 0.9em; color: #555; margin-top: 5px;']
+                );
+            }
+
+            echo html_writer::end_div();
+        }
+    }
+
+    // Issues section.
+    if (!empty($results['issues']) && is_array($results['issues']) && count($results['issues']) > 0) {
+        echo html_writer::start_div('issues-section', [
+            'style' => 'margin-top: 20px; padding: 15px; background: #fff3cd; border-radius: 4px; border-left: 4px solid #ffc107;'
+        ]);
+
+        echo html_writer::tag('strong', '⚠️ ' . get_string('prepilot_issues', 'local_rubricgenerator'), [
+            'style' => 'color: #856404;'
+        ]);
+
+        echo html_writer::start_tag('ul', ['style' => 'margin: 10px 0 0 20px;']);
+        foreach ($results['issues'] as $issue) {
+            if (!empty(trim($issue))) {
+                echo html_writer::tag('li', s($issue), ['style' => 'color: #856404;']);
+            }
+        }
+        echo html_writer::end_tag('ul');
+
+        echo html_writer::end_div();
+    } else {
+        echo html_writer::tag(
+            'div',
+            '✅ ' . get_string('prepilot_no_issues', 'local_rubricgenerator'),
+            ['style' => 'margin-top: 15px; color: #155724; font-style: italic;']
+        );
+    }
+
+    echo html_writer::end_tag('div'); // prepilot-results.
+}
+
 // Handle different actions based on submitted data.
 $action = optional_param('action', '', PARAM_ALPHA);
 $rubricjson = optional_param('rubricjson', '', PARAM_RAW);
@@ -604,6 +720,73 @@ if ($action === 'refine' && !empty($rubricjson) && !empty($refinerequest)) {
         }
 
         // Show preview with refined rubric.
+        local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $returnurl);
+        echo $OUTPUT->footer();
+        exit;
+    }
+}
+
+// Handle "Pre-Pilot Test" action.
+if ($action === 'prepilot' && !empty($rubricjson)) {
+    require_sesskey();
+
+    $rubric = json_decode($rubricjson, true);
+    if ($rubric && is_array($rubric)) {
+        // Get submission text (from file or pasted text).
+        $submissiontext = '';
+
+        // Check for uploaded file first.
+        if (!empty($_FILES['prepilot_file']['tmp_name']) && is_uploaded_file($_FILES['prepilot_file']['tmp_name'])) {
+            $filename = $_FILES['prepilot_file']['name'];
+            $filepath = $_FILES['prepilot_file']['tmp_name'];
+            $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+
+            if ($ext === 'txt') {
+                $submissiontext = file_get_contents($filepath);
+            } else if ($ext === 'pdf') {
+                // Basic PDF text extraction (first page approximation).
+                $content = file_get_contents($filepath);
+                // Try to extract text between stream markers.
+                if (preg_match_all('/stream\s*(.*?)\s*endstream/s', $content, $matches)) {
+                    $submissiontext = implode(' ', $matches[1]);
+                    // Clean up binary/encoded content.
+                    $submissiontext = preg_replace('/[^\x20-\x7E\s]/', '', $submissiontext);
+                }
+                if (strlen(trim($submissiontext)) < 50) {
+                    $submissiontext = "[PDF uploaded: {$filename}. Note: Complex PDFs may require copy-paste of text for accurate analysis.]";
+                }
+            } else if (in_array($ext, ['doc', 'docx'])) {
+                // For Word files, suggest paste.
+                $submissiontext = "[Word document uploaded: {$filename}. For accurate analysis, please paste the text content directly.]";
+            }
+        }
+
+        // Fall back to pasted text.
+        if (empty($submissiontext)) {
+            $submissiontext = optional_param('prepilot_text', '', PARAM_RAW);
+        }
+
+        if (empty(trim($submissiontext))) {
+            echo $OUTPUT->notification(get_string('prepilot_no_submission', 'local_rubricgenerator'), 'notifyproblem');
+            local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $returnurl);
+            echo $OUTPUT->footer();
+            exit;
+        }
+
+        // Build pre-pilot grading prompt.
+        $gradingprompt = local_rubricgenerator_build_prepilot_prompt($rubric, $submissiontext);
+
+        // Call AI.
+        $gradingresult = local_rubricgenerator_generate_with_ai($contextid, $gradingprompt);
+
+        if ($gradingresult === null) {
+            echo $OUTPUT->notification(get_string('prepilot_error', 'local_rubricgenerator'), 'notifyproblem');
+        } else {
+            // Display pre-pilot results.
+            local_rubricgenerator_display_prepilot_results($gradingresult, $rubric);
+        }
+
+        // Show preview with the same rubric.
         local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $returnurl);
         echo $OUTPUT->footer();
         exit;
@@ -776,6 +959,80 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
 
     echo html_writer::end_tag('div'); // rubric-preview.
 
+    // Pre-Pilot Test Section.
+    echo html_writer::start_tag('div', [
+        'class' => 'prepilot-section',
+        'style' => 'margin: 30px 0; padding: 20px; background: #fff3cd; border-radius: 8px; border: 1px solid #ffc107;'
+    ]);
+
+    echo html_writer::tag('h4', '🧪 ' . get_string('prepilot_heading', 'local_rubricgenerator'), [
+        'style' => 'margin-top: 0; color: #856404;'
+    ]);
+
+    echo html_writer::tag('p', get_string('prepilot_desc', 'local_rubricgenerator'), [
+        'style' => 'color: #856404; margin-bottom: 15px;'
+    ]);
+
+    // Pre-pilot form.
+    $pageurl = new moodle_url('/local/rubricgenerator/generate.php', [
+        'areaid' => $areaid,
+        'contextid' => $contextid,
+        'returnurl' => $returnurl,
+    ]);
+
+    echo html_writer::start_tag('form', [
+        'method' => 'post',
+        'action' => $pageurl->out(false),
+        'enctype' => 'multipart/form-data',
+    ]);
+
+    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
+    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'rubricjson', 'value' => json_encode($rubric)]);
+    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'areaid', 'value' => $areaid]);
+    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'contextid', 'value' => $contextid]);
+    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'returnurl', 'value' => $returnurl]);
+
+    // File upload.
+    echo html_writer::start_div('mb-3');
+    echo html_writer::tag('label', get_string('prepilot_upload', 'local_rubricgenerator'), [
+        'for' => 'prepilot_file',
+        'style' => 'display: block; font-weight: bold; margin-bottom: 5px;'
+    ]);
+    echo html_writer::empty_tag('input', [
+        'type' => 'file',
+        'name' => 'prepilot_file',
+        'id' => 'prepilot_file',
+        'accept' => '.txt,.pdf,.doc,.docx',
+        'style' => 'display: block; padding: 8px; border: 1px solid #ccc; border-radius: 4px; width: 100%; max-width: 400px;'
+    ]);
+    echo html_writer::end_div();
+
+    // Or paste text.
+    echo html_writer::start_div('mb-3');
+    echo html_writer::tag('label', get_string('prepilot_paste', 'local_rubricgenerator'), [
+        'for' => 'prepilot_text',
+        'style' => 'display: block; font-weight: bold; margin-bottom: 5px;'
+    ]);
+    echo html_writer::tag('textarea', '', [
+        'name' => 'prepilot_text',
+        'id' => 'prepilot_text',
+        'rows' => 6,
+        'placeholder' => get_string('prepilot_paste_placeholder', 'local_rubricgenerator'),
+        'style' => 'width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; resize: vertical;'
+    ]);
+    echo html_writer::end_div();
+
+    echo html_writer::empty_tag('input', [
+        'type' => 'submit',
+        'name' => 'action',
+        'value' => 'prepilot',
+        'class' => 'btn btn-warning',
+        'style' => 'background: #ffc107; color: #212529; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; font-weight: bold;',
+    ]);
+
+    echo html_writer::end_tag('form');
+    echo html_writer::end_tag('div'); // prepilot-section.
+
     // Refinement form.
     echo html_writer::start_tag('div', [
         'class' => 'refine-section',
@@ -882,6 +1139,18 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
     echo html_writer::link($startoverurl, get_string('startover', 'local_rubricgenerator'), [
         'class' => 'btn btn-link',
         'style' => 'color: #dc3545; padding: 10px 20px;',
+    ]);
+
+    // Export button.
+    $exporturl = new moodle_url('/local/rubricgenerator/export.php', [
+        'rubricjson' => json_encode($rubric),
+        'contextid' => $contextid,
+    ]);
+
+    echo html_writer::link($exporturl, '📥 ' . get_string('exportrubric', 'local_rubricgenerator'), [
+        'class' => 'btn btn-info',
+        'style' => 'background: #17a2b8; color: white; border: none; padding: 10px 20px; border-radius: 4px; text-decoration: none; margin-left: 10px;',
+        'target' => '_blank',
     ]);
 
     echo html_writer::end_div(); // button-group.
