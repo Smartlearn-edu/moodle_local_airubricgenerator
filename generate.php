@@ -846,6 +846,7 @@ if ($action === 'prepilot' && !empty($rubricjson)) {
         $submissiontext = '';
 
         // Check for uploaded file first.
+        // Check for uploaded file first.
         if (!empty($_FILES['prepilot_file']['tmp_name']) && is_uploaded_file($_FILES['prepilot_file']['tmp_name'])) {
             $filename = $_FILES['prepilot_file']['name'];
             $filepath = $_FILES['prepilot_file']['tmp_name'];
@@ -853,21 +854,10 @@ if ($action === 'prepilot' && !empty($rubricjson)) {
 
             if ($ext === 'txt') {
                 $submissiontext = file_get_contents($filepath);
-            } else if ($ext === 'pdf') {
-                // Basic PDF text extraction (first page approximation).
-                $content = file_get_contents($filepath);
-                // Try to extract text between stream markers.
-                if (preg_match_all('/stream\s*(.*?)\s*endstream/s', $content, $matches)) {
-                    $submissiontext = implode(' ', $matches[1]);
-                    // Clean up binary/encoded content.
-                    $submissiontext = preg_replace('/[^\x20-\x7E\s]/', '', $submissiontext);
-                }
-                if (strlen(trim($submissiontext)) < 50) {
-                    $submissiontext = "[PDF uploaded: {$filename}. Note: Complex PDFs may require copy-paste of text for accurate analysis.]";
-                }
-            } else if (in_array($ext, ['doc', 'docx'])) {
-                // For Word files, suggest paste.
-                $submissiontext = "[Word document uploaded: {$filename}. For accurate analysis, please paste the text content directly.]";
+            } else {
+                // For PDF/Word, we rely on the client-side extraction which populates prepilot_text.
+                // If that failed (e.g. JS disabled), we can't reliably parse binary formats here.
+                // We'll fallback to prepilot_text check below.
             }
         }
 
@@ -1141,6 +1131,66 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
     ]);
 
     echo html_writer::end_tag('form');
+
+    // Add Client-Side PDF Text Extraction
+    // We use PDF.js from CDN to extract text immediately in the browser so the user can verify it.
+    echo '
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>
+    (function() {
+        const fileInput = document.getElementById("prepilot_file");
+        const textArea = document.getElementById("prepilot_text");
+
+        if (fileInput && textArea && window.pdfjsLib) {
+            // Set worker source
+            pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+            fileInput.addEventListener("change", async function(e) {
+                if (!this.files || !this.files[0]) return;
+                
+                const file = this.files[0];
+                const type = file.type;
+                
+                // Show processing indicator
+                const originalPlaceholder = textArea.placeholder;
+                textArea.placeholder = "⏳ Extracting text from file... please wait...";
+                textArea.value = ""; // Clear current value
+
+                try {
+                    if (type === "application/pdf") {
+                        const arrayBuffer = await file.arrayBuffer();
+                        const pdf = await pdfjsLib.getDocument(arrayBuffer).promise;
+                        let fullText = "";
+
+                        // Iterate through all pages
+                        for (let i = 1; i <= pdf.numPages; i++) {
+                            const page = await pdf.getPage(i);
+                            const textContent = await page.getTextContent();
+                            const pageText = textContent.items.map(item => item.str).join(" ");
+                            fullText += pageText + "\n\n";
+                        }
+                        
+                        textArea.value = fullText.trim();
+                        
+                    } else if (type === "text/plain") {
+                        const text = await file.text();
+                        textArea.value = text;
+                    } 
+                    // Note: DOCX extraction is much harder in browser without heavy libraries.
+                    // For DOC/DOCX, the user will still need to paste.
+                    
+                } catch (error) {
+                    console.error("Error extraction text:", error);
+                    textArea.value = "⚠️ Error extracting text from file. Please copy and paste the text manually.";
+                } finally {
+                    textArea.placeholder = originalPlaceholder;
+                }
+            });
+        }
+    })();
+    </script>
+    ';
+
     echo html_writer::end_tag('div'); // prepilot-section.
 
     // Refinement form.
