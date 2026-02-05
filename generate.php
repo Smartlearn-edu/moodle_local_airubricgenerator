@@ -497,6 +497,116 @@ Grade the submission now:";
 }
 
 /**
+ * Generate pre-pilot grading result using Moodle Core AI.
+ *
+ * This is separate from local_rubricgenerator_generate_with_ai() because
+ * the grading response has a different JSON structure (not rubric format).
+ *
+ * @param int $contextid The context ID.
+ * @param string $prompt The prompt to send to AI.
+ * @return array|null The grading result array or null on failure.
+ */
+function local_rubricgenerator_prepilot_grade_with_ai($contextid, $prompt)
+{
+    global $USER;
+
+    try {
+        // Check if the AI subsystem classes exist (Moodle 4.5+).
+        if (!class_exists('\\core_ai\\manager')) {
+            debugging('Moodle Core AI subsystem not available. Requires Moodle 4.5+.', DEBUG_DEVELOPER);
+            return null;
+        }
+
+        // Create the generate_text action.
+        $action = new \core_ai\aiactions\generate_text(
+            contextid: $contextid,
+            userid: $USER->id,
+            prompttext: $prompt
+        );
+
+        // Get the AI manager and process the action.
+        $manager = \core\di::get(\core_ai\manager::class);
+        $response = $manager->process_action($action);
+
+        // Check if the response was successful.
+        if (!$response->get_success()) {
+            $errorcode = $response->get_errorcode();
+            $errormessage = $response->get_errormessage();
+            debugging("AI grading failed: [{$errorcode}] {$errormessage}", DEBUG_DEVELOPER);
+            return null;
+        }
+
+        // Get the response data.
+        $responsedata = $response->get_response_data();
+        $generatedtext = $responsedata['generatedcontent'] ?? '';
+
+        if (empty($generatedtext)) {
+            debugging('AI returned empty grading response.', DEBUG_DEVELOPER);
+            return null;
+        }
+
+        // Parse the JSON grading response.
+        $result = local_rubricgenerator_parse_prepilot_response($generatedtext);
+
+        return $result;
+    } catch (Exception $e) {
+        debugging('AI grading exception: ' . $e->getMessage(), DEBUG_DEVELOPER);
+        return null;
+    }
+}
+
+/**
+ * Parse the AI pre-pilot grading response.
+ *
+ * @param string $responsetext The raw response from AI.
+ * @return array|null The parsed grading result or null on failure.
+ */
+function local_rubricgenerator_parse_prepilot_response($responsetext)
+{
+    // Try to extract JSON from the response.
+    $jsontext = $responsetext;
+
+    // Remove markdown code block if present.
+    if (preg_match('/```(?:json)?\s*([\s\S]*?)\s*```/', $responsetext, $matches)) {
+        $jsontext = $matches[1];
+    }
+
+    // Try to find JSON object in the text.
+    if (preg_match('/\{[\s\S]*\}/', $jsontext, $matches)) {
+        $jsontext = $matches[0];
+    }
+
+    // Decode the JSON.
+    $result = json_decode($jsontext, true);
+
+    if (json_last_error() !== JSON_ERROR_NONE) {
+        debugging('Failed to parse AI grading response as JSON: ' . json_last_error_msg(), DEBUG_DEVELOPER);
+        debugging('Raw response: ' . substr($responsetext, 0, 500), DEBUG_DEVELOPER);
+        return null;
+    }
+
+    // Validate the grading result structure.
+    if (!is_array($result) || empty($result)) {
+        debugging('Invalid grading result structure: not an array or empty.', DEBUG_DEVELOPER);
+        return null;
+    }
+
+    // Check for required fields.
+    if (!isset($result['total_score']) || !isset($result['criteria'])) {
+        debugging('Invalid grading result: missing total_score or criteria.', DEBUG_DEVELOPER);
+        return null;
+    }
+
+    // Validate criteria is an array.
+    if (!is_array($result['criteria'])) {
+        debugging('Invalid grading result: criteria is not an array.', DEBUG_DEVELOPER);
+        return null;
+    }
+
+    return $result;
+}
+
+/**
  * Display pre-pilot grading results.
  *
  * @param array $results The grading results from AI.
@@ -776,8 +886,8 @@ if ($action === 'prepilot' && !empty($rubricjson)) {
         // Build pre-pilot grading prompt.
         $gradingprompt = local_rubricgenerator_build_prepilot_prompt($rubric, $submissiontext);
 
-        // Call AI.
-        $gradingresult = local_rubricgenerator_generate_with_ai($contextid, $gradingprompt);
+        // Call AI with dedicated pre-pilot function (uses different response parser).
+        $gradingresult = local_rubricgenerator_prepilot_grade_with_ai($contextid, $gradingprompt);
 
         if ($gradingresult === null) {
             echo $OUTPUT->notification(get_string('prepilot_error', 'local_rubricgenerator'), 'notifyproblem');
