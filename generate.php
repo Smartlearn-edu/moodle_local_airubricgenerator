@@ -845,21 +845,8 @@ if ($action === 'prepilot' && !empty($rubricjson)) {
         // Get submission text (from file or pasted text).
         $submissiontext = '';
 
-        // Check for uploaded file first.
-        // Check for uploaded file first.
-        if (!empty($_FILES['prepilot_file']['tmp_name']) && is_uploaded_file($_FILES['prepilot_file']['tmp_name'])) {
-            $filename = $_FILES['prepilot_file']['name'];
-            $filepath = $_FILES['prepilot_file']['tmp_name'];
-            $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
-
-            if ($ext === 'txt') {
-                $submissiontext = file_get_contents($filepath);
-            } else {
-                // For PDF/Word, we rely on the client-side extraction which populates prepilot_text.
-                // If that failed (e.g. JS disabled), we can't reliably parse binary formats here.
-                // We'll fallback to prepilot_text check below.
-            }
-        }
+        // Note: File extraction is handled client-side by PDF.js populate prepilot_text.
+        // We rely on that or the user manually pasting text.
 
         // Fall back to pasted text.
         if (empty($submissiontext)) {
@@ -1133,9 +1120,13 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
     echo html_writer::end_tag('form');
 
     // Add Client-Side PDF Text Extraction
-    // We use PDF.js from CDN to extract text immediately in the browser so the user can verify it.
+    // We use local PDF.js to extract text immediately in the browser so the user can verify it.
+    $pdfjsurl = new moodle_url('/local/rubricgenerator/js/pdf.min.js');
+    $pdfworkerurl = new moodle_url('/local/rubricgenerator/js/pdf.worker.min.js');
+
+    echo html_writer::script('', $pdfjsurl);
+
     echo '
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script>
     (function() {
         const fileInput = document.getElementById("prepilot_file");
@@ -1143,7 +1134,7 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
 
         if (fileInput && textArea && window.pdfjsLib) {
             // Set worker source
-            pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+            pdfjsLib.GlobalWorkerOptions.workerSrc = "' . $pdfworkerurl->out(false) . '";
 
             fileInput.addEventListener("change", async function(e) {
                 if (!this.files || !this.files[0]) return;

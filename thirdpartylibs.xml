@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<libraries>
+    <library>
+        <location>js</location>
+        <name>PDF.js</name>
+        <license>Apache-2.0</license>
+        <version>3.11.174</version>
+        <licenseversion>2.0</licenseversion>
+    </library>
+</libraries>
