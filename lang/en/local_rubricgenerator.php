@@ -18,8 +18,8 @@
  * Language strings for AI Rubric Generator.
  *
  * @package   local_rubricgenerator
- * @copyright 2025 Your Name
- * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @copyright   2026 Mohammad Nabil <mohammad@smartlearn.education>
+ * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 $string['pluginname'] = 'AI Rubric Generator';

@@ -18,15 +18,15 @@
  * Version definition file.
  *
  * @package   local_rubricgenerator
- * @copyright 2025 Your Name
- * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @copyright   2026 Mohammad Nabil <mohammad@smartlearn.education>
+ * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_rubricgenerator';
 $plugin->version   = 2025020501;
-$plugin->requires  = 2022111500; // Moodle 4.1+.
+$plugin->requires  = 2024100700; // Moodle 4.5+ (Required for core_ai).
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.3.0';
 
