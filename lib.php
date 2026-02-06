@@ -69,7 +69,7 @@ function local_rubricgenerator_extend_settings_navigation(settings_navigation $s
         return;
     }
 
-    // Create the link to our generator.
+    // Create the link to rubric generator.
     $url = new moodle_url('/local/rubricgenerator/initgenerate.php', ['cmid' => $cm->id]);
 
     $modulenode->add(
@@ -80,6 +80,20 @@ function local_rubricgenerator_extend_settings_navigation(settings_navigation $s
         'rubricgenerator',
         new pix_icon('i/report', '')
     );
+
+    // Create the link to description generator (only for assignments).
+    if ($cm->modname === 'assign' && has_capability('mod/assign:addinstance', $context)) {
+        $descurl = new moodle_url('/local/rubricgenerator/initdescription.php', ['cmid' => $cm->id]);
+
+        $modulenode->add(
+            get_string('generatedescription', 'local_rubricgenerator'),
+            $descurl,
+            navigation_node::TYPE_SETTING,
+            null,
+            'descriptiongenerator',
+            new pix_icon('i/edit', '')
+        );
+    }
 }
 
 /**

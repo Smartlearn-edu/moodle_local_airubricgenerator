@@ -131,3 +131,75 @@ $string['prepilot_refine_based'] = 'Refine Rubric Based on This';
 $string['prepilot_error'] = 'Failed to run pre-pilot test. Please try again.';
 $string['prepilot_no_submission'] = 'Please upload a file or paste submission text to test.';
 $string['prepilot_level_selected'] = 'Level';
+
+// ============================================================================
+// Description Generator Strings.
+// ============================================================================
+
+// Navigation and page titles.
+$string['generatedescription'] = 'Generate Description with AI';
+$string['descgen_pagetitle'] = 'AI Description Generator';
+$string['descgen_heading'] = 'Generate Assignment Description';
+$string['descgen_onlyassign'] = 'Description generator is only available for assignments.';
+
+// Current assignment info display.
+$string['descgen_currentassignment'] = 'Current Assignment';
+$string['descgen_assignmentname'] = 'Assignment Name';
+$string['descgen_coursename'] = 'Course';
+$string['descgen_sectioncount'] = 'Course Sections';
+
+// Course structure preview.
+$string['descgen_coursestructure'] = 'Course Structure Preview';
+$string['descgen_coursestructure_desc'] = 'The following sections and activities are available in your course. This content will be used to generate the assignment description.';
+$string['descgen_activities'] = 'activities';
+$string['descgen_activities_count'] = '{$a} activities';
+$string['descgen_andmore'] = 'and {$a} more...';
+$string['descgen_nosections'] = 'No sections found in this course.';
+
+// Mode selection.
+$string['descgen_modeheader'] = 'Generation Mode';
+$string['descgen_mode'] = 'Content Scope';
+$string['descgen_mode_help'] = 'Choose whether to use all course content or only selected sections for generating the description.';
+$string['descgen_mode_fullcourse'] = 'Full Course (recommended for final projects)';
+$string['descgen_mode_selected'] = 'Selected Sections Only (for midterms, chapter assignments)';
+
+// Section selection.
+$string['descgen_sectionsheader'] = 'Select Sections';
+$string['descgen_error_nosections'] = 'Please select at least one section when using "Selected Sections" mode.';
+
+// Assignment type templates.
+$string['descgen_templateheader'] = 'Assignment Type';
+$string['descgen_assignmenttype'] = 'Assignment Type Template';
+$string['descgen_assignmenttype_help'] = 'Select the type of assignment to help AI generate appropriate content. Each type has specific characteristics and expectations.';
+$string['descgen_template_finalproject'] = 'Final Project (comprehensive, integration of all concepts)';
+$string['descgen_template_midterm'] = 'Midterm Exam/Assessment (evaluating covered material)';
+$string['descgen_template_chapter'] = 'Chapter Assignment (specific topics/sections)';
+$string['descgen_template_practical'] = 'Practical Exercise (hands-on, skill demonstration)';
+$string['descgen_template_research'] = 'Research Paper (academic writing, citations)';
+$string['descgen_template_presentation'] = 'Presentation (communication, visual design)';
+$string['descgen_template_group'] = 'Group Project (collaboration, teamwork)';
+$string['descgen_template_casestudy'] = 'Case Study (analysis, problem-solving)';
+$string['descgen_template_custom'] = 'Custom (general purpose)';
+
+// Additional options.
+$string['descgen_optionsheader'] = 'Additional Options';
+$string['descgen_tone'] = 'Writing Tone';
+$string['descgen_tone_help'] = 'Select the tone or writing style for the generated description.';
+$string['descgen_includelobjectives'] = 'Include Learning Objectives';
+$string['descgen_includelobjectives_help'] = 'If enabled, the AI will include clear learning objectives or outcomes in the description.';
+$string['descgen_includesubmissionreqs'] = 'Include Submission Requirements';
+$string['descgen_includesubmissionreqs_help'] = 'If enabled, the AI will include specific submission requirements (format, length, etc.) in the description.';
+$string['descgen_teachernotes'] = 'Additional Notes for AI';
+$string['descgen_teachernotes_help'] = 'Provide any additional instructions or context for the AI to consider when generating the description.';
+
+// Actions and buttons.
+$string['descgen_generate'] = 'Generate Description';
+$string['descgen_apply'] = 'Apply to Assignment';
+$string['descgen_copy'] = 'Copy to Clipboard';
+$string['descgen_copied'] = 'Description copied to clipboard!';
+$string['descgen_regenerate'] = 'Generate Again';
+
+// Results.
+$string['descgen_result_heading'] = 'Generated Description';
+$string['descgen_applied_success'] = 'Description successfully applied to assignment! Redirecting...';
+$string['descgen_error'] = 'An error occurred while generating the description. Please try again.';
