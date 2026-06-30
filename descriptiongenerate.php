@@ -170,12 +170,21 @@ if ($formdata = $mform->get_data()) {
             'style' => 'background:#2e7d32;border-color:#2e7d32;',
         ]);
 
-        // Copy to clipboard button.
-        $escapeddesc = htmlspecialchars($description, ENT_QUOTES, 'UTF-8');
+        // Copy to clipboard button using Moodle's core AMD module.
+        echo html_writer::tag('textarea', htmlspecialchars($description, ENT_QUOTES, 'UTF-8'), [
+            'id' => 'raw-description-content',
+            'class' => 'd-none hidden',
+            'style' => 'display:none;'
+        ]);
+
         echo html_writer::tag('button', get_string('descgen_copy', 'local_rubricgenerator'), [
             'class' => 'btn btn-secondary',
-            'onclick' => "navigator.clipboard.writeText(" . json_encode($description) . ").then(function(){ alert('" . get_string('descgen_copied', 'local_rubricgenerator') . "'); });",
+            'id' => 'copy-desc-btn',
+            'data-action' => 'copytoclipboard',
+            'data-clipboard-target' => '#raw-description-content',
+            'data-clipboard-success-message' => get_string('descgen_copied', 'local_rubricgenerator'),
         ]);
+        $PAGE->requires->js_call_amd('core/copy_to_clipboard', 'init', ['#copy-desc-btn']);
 
         // Generate again button.
         echo html_writer::link(

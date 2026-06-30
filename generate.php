@@ -1116,61 +1116,7 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
 
     echo html_writer::script('', $pdfjsurl);
 
-    echo '
-    <script>
-    (function() {
-        const fileInput = document.getElementById("prepilot_file");
-        const textArea = document.getElementById("prepilot_text");
-
-        if (fileInput && textArea && window.pdfjsLib) {
-            // Set worker source
-            pdfjsLib.GlobalWorkerOptions.workerSrc = "' . $pdfworkerurl->out(false) . '";
-
-            fileInput.addEventListener("change", async function(e) {
-                if (!this.files || !this.files[0]) return;
-                
-                const file = this.files[0];
-                const type = file.type;
-                
-                // Show processing indicator
-                const originalPlaceholder = textArea.placeholder;
-                textArea.placeholder = "⏳ Extracting text from file... please wait...";
-                textArea.value = ""; // Clear current value
-
-                try {
-                    if (type === "application/pdf") {
-                        const arrayBuffer = await file.arrayBuffer();
-                        const pdf = await pdfjsLib.getDocument(arrayBuffer).promise;
-                        let fullText = "";
-
-                        // Iterate through all pages
-                        for (let i = 1; i <= pdf.numPages; i++) {
-                            const page = await pdf.getPage(i);
-                            const textContent = await page.getTextContent();
-                            const pageText = textContent.items.map(item => item.str).join(" ");
-                            fullText += pageText + "\n\n";
-                        }
-                        
-                        textArea.value = fullText.trim();
-                        
-                    } else if (type === "text/plain") {
-                        const text = await file.text();
-                        textArea.value = text;
-                    } 
-                    // Note: DOCX extraction is much harder in browser without heavy libraries.
-                    // For DOC/DOCX, the user will still need to paste.
-                    
-                } catch (error) {
-                    console.error("Error extraction text:", error);
-                    textArea.value = "⚠️ Error extracting text from file. Please copy and paste the text manually.";
-                } finally {
-                    textArea.placeholder = originalPlaceholder;
-                }
-            });
-        }
-    })();
-    </script>
-    ';
+    $PAGE->requires->js_call_amd('local_rubricgenerator/prepilot', 'init', [$pdfworkerurl->out(false)]);
 
     echo html_writer::end_tag('div'); // prepilot-section.
 
