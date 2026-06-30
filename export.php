@@ -1,5 +1,5 @@
 <?php
-// This file is part of Moodle - http://moodle.org/
+// This file is part of Moodle - https://moodle.org/
 //
 // Moodle is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -12,7 +12,7 @@
 // GNU General Public License for more details.
 //
 // You should have received a copy of the GNU General Public License
-// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
  * Export rubric to printable/Word format.
@@ -29,7 +29,7 @@ $format = optional_param('format', 'html', PARAM_ALPHA);
 $contextid = required_param('contextid', PARAM_INT);
 
 $context = context::instance_by_id($contextid, MUST_EXIST);
-list($context, $course, $cm) = get_context_info_array($contextid);
+[$context, $course, $cm] = get_context_info_array($contextid);
 
 require_login($course, true, $cm);
 require_capability('moodle/grade:managegradingforms', $context);
@@ -220,7 +220,7 @@ foreach ($rubric as $criterionname => $levels) {
 
     // Sort levels by score descending.
     usort($levels, function ($a, $b) {
-        return $b['score'] - $a['score'];
+        return $b['score'] <=> $a['score'];
     });
 
     $html .= '<table class="levels-table"><tr>';

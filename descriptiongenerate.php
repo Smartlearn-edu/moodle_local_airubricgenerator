@@ -1,5 +1,5 @@
 <?php
-// This file is part of Moodle - http://moodle.org/
+// This file is part of Moodle - https://moodle.org/
 //
 // Moodle is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -12,7 +12,7 @@
 // GNU General Public License for more details.
 //
 // You should have received a copy of the GNU General Public License
-// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
  * Main page for AI-powered assignment description generation.
@@ -82,7 +82,7 @@ if (!empty($sections)) {
                 echo html_writer::tag('li', format_string($activity['name']), ['style' => 'font-size:0.9em;color:#555;']);
             }
             echo html_writer::end_tag('ul');
-        } elseif ($activitycount > 5) {
+        } else if ($activitycount > 5) {
             echo html_writer::start_tag('ul', ['style' => 'list-style:disc;margin:5px 0 0 20px;padding:0;']);
             $shown = 0;
             foreach ($sectiondata['activities'] as $activity) {
@@ -193,7 +193,7 @@ if ($formdata = $mform->get_data()) {
         echo $OUTPUT->notification(get_string('descgen_error', 'local_rubricgenerator'), 'error');
         $mform->display();
     }
-} elseif ($mform->is_cancelled()) {
+} else if ($mform->is_cancelled()) {
     redirect($returnurl);
 } else {
     // Display the form.
@@ -212,8 +212,7 @@ echo $OUTPUT->footer();
  * @param int $courseid Course ID.
  * @return array Sections with activities.
  */
-function local_rubricgenerator_get_course_sections($courseid)
-{
+function local_rubricgenerator_get_course_sections($courseid) {
     global $DB;
 
     $sections = [];
@@ -244,7 +243,13 @@ function local_rubricgenerator_get_course_sections($courseid)
                     $activitydesc = '';
                     // Try to get activity description from the module table.
                     $modtable = $cm->modname;
-                    $modrecord = $DB->get_record($modtable, ['id' => $cm->instance], 'intro, introformat', IGNORE_MISSING);
+                    $modrecord = null;
+                    try {
+                        $modrecord = $DB->get_record($modtable, ['id' => $cm->instance], 'intro, introformat', IGNORE_MISSING);
+                    } catch (dml_exception $e) {
+                        // Some modules (e.g. mod_subsection) may not have intro/introformat columns.
+                        // We safely ignore them.
+                    }
                     if ($modrecord && !empty($modrecord->intro)) {
                         $activitydesc = strip_tags($modrecord->intro);
                         // Truncate if too long.
@@ -280,8 +285,7 @@ function local_rubricgenerator_get_course_sections($courseid)
  * @param stdClass $formdata Form data.
  * @return string Course content for AI prompt.
  */
-function local_rubricgenerator_build_course_content($course, $sections, $formdata)
-{
+function local_rubricgenerator_build_course_content($course, $sections, $formdata) {
     $content = "COURSE: " . format_string($course->fullname) . "\n";
 
     if (!empty($course->summary)) {
@@ -342,8 +346,7 @@ function local_rubricgenerator_build_course_content($course, $sections, $formdat
  * @param stdClass $formdata Form data.
  * @return string The prompt to send to AI.
  */
-function local_rubricgenerator_build_description_prompt($coursecontent, $assign, $formdata)
-{
+function local_rubricgenerator_build_description_prompt($coursecontent, $assign, $formdata) {
     // Get assignment type template.
     $templateprompts = [
         'final_project' => 'This is a FINAL PROJECT that should demonstrate comprehensive understanding and integration of all course concepts. Emphasize synthesis, critical thinking, and real-world application.',
@@ -419,8 +422,7 @@ Generate the assignment description now:";
  * @param string $prompt The prompt to send to AI.
  * @return string|null The generated description or null on failure.
  */
-function local_rubricgenerator_generate_description_with_ai($contextid, $prompt)
-{
+function local_rubricgenerator_generate_description_with_ai($contextid, $prompt) {
     global $USER;
 
     try {

@@ -1,5 +1,5 @@
 <?php
-// This file is part of Moodle - http://moodle.org/
+// This file is part of Moodle - https://moodle.org/
 //
 // Moodle is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -12,7 +12,7 @@
 // GNU General Public License for more details.
 //
 // You should have received a copy of the GNU General Public License
-// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
  * AI Rubric Generator - Main generation page.
@@ -32,7 +32,7 @@ $contextid  = required_param('contextid', PARAM_INT);
 $returnurl  = required_param('returnurl', PARAM_LOCALURL);
 
 $context = context::instance_by_id($contextid, MUST_EXIST);
-list($context, $course, $cm) = get_context_info_array($contextid);
+[$context, $course, $cm] = get_context_info_array($contextid);
 
 require_login($course, true, $cm);
 require_capability('moodle/grade:managegradingforms', $context);
@@ -135,8 +135,7 @@ echo html_writer::end_div();
  * @param context $context The context object.
  * @return array Assignment context data.
  */
-function local_rubricgenerator_get_assignment_context($cm, $context)
-{
+function local_rubricgenerator_get_assignment_context($cm, $context) {
     global $DB;
 
     $data = [
@@ -224,8 +223,7 @@ function local_rubricgenerator_get_assignment_context($cm, $context)
  * @param stdClass $formdata Form submission data.
  * @return string The prompt to send to AI.
  */
-function local_rubricgenerator_build_prompt($assignmentcontext, $formdata)
-{
+function local_rubricgenerator_build_prompt($assignmentcontext, $formdata) {
     $maxgrade = $assignmentcontext['maxgrade'];
 
     // Determine criteria and levels count.
@@ -331,8 +329,7 @@ Generate the rubric now:";
  * @param string $prompt The prompt to send to AI.
  * @return array|null The rubric array or null on failure.
  */
-function local_rubricgenerator_generate_with_ai($contextid, $prompt)
-{
+function local_rubricgenerator_generate_with_ai($contextid, $prompt) {
     global $USER;
 
     try {
@@ -386,8 +383,7 @@ function local_rubricgenerator_generate_with_ai($contextid, $prompt)
  * @param string $responsetext The raw response from AI.
  * @return array|null The parsed rubric array or null on failure.
  */
-function local_rubricgenerator_parse_ai_response($responsetext)
-{
+function local_rubricgenerator_parse_ai_response($responsetext) {
     // Try to extract JSON from the response.
     // Sometimes AI wraps JSON in markdown code blocks.
     $jsontext = $responsetext;
@@ -448,8 +444,7 @@ function local_rubricgenerator_parse_ai_response($responsetext)
  * @param string $submissiontext The student submission text.
  * @return string The prompt for AI grading.
  */
-function local_rubricgenerator_build_prepilot_prompt($rubric, $submissiontext)
-{
+function local_rubricgenerator_build_prepilot_prompt($rubric, $submissiontext) {
     // Convert rubric to readable format for AI.
     $rubrictext = "";
     foreach ($rubric as $criterionname => $levels) {
@@ -506,8 +501,7 @@ Grade the submission now:";
  * @param string $prompt The prompt to send to AI.
  * @return array|null The grading result array or null on failure.
  */
-function local_rubricgenerator_prepilot_grade_with_ai($contextid, $prompt)
-{
+function local_rubricgenerator_prepilot_grade_with_ai($contextid, $prompt) {
     global $USER;
 
     try {
@@ -561,8 +555,7 @@ function local_rubricgenerator_prepilot_grade_with_ai($contextid, $prompt)
  * @param string $responsetext The raw response from AI.
  * @return array|null The parsed grading result or null on failure.
  */
-function local_rubricgenerator_parse_prepilot_response($responsetext)
-{
+function local_rubricgenerator_parse_prepilot_response($responsetext) {
     // Try to extract JSON from the response.
     $jsontext = $responsetext;
 
@@ -612,12 +605,11 @@ function local_rubricgenerator_parse_prepilot_response($responsetext)
  * @param array $results The grading results from AI.
  * @param array $rubric The original rubric (for reference).
  */
-function local_rubricgenerator_display_prepilot_results($results, $rubric)
-{
+function local_rubricgenerator_display_prepilot_results($results, $rubric) {
     // Validate results structure.
     if (!isset($results['total_score']) || !isset($results['criteria'])) {
         echo html_writer::tag('div', get_string('prepilot_error', 'local_rubricgenerator'), [
-            'class' => 'alert alert-danger'
+            'class' => 'alert alert-danger',
         ]);
         return;
     }
@@ -625,11 +617,11 @@ function local_rubricgenerator_display_prepilot_results($results, $rubric)
     // Results container.
     echo html_writer::start_tag('div', [
         'class' => 'prepilot-results',
-        'style' => 'margin: 20px 0; padding: 20px; background: #d4edda; border-radius: 8px; border: 1px solid #28a745;'
+        'style' => 'margin: 20px 0; padding: 20px; background: #d4edda; border-radius: 8px; border: 1px solid #28a745;',
     ]);
 
     echo html_writer::tag('h4', '📊 ' . get_string('prepilot_results', 'local_rubricgenerator'), [
-        'style' => 'margin-top: 0; color: #155724;'
+        'style' => 'margin-top: 0; color: #155724;',
     ]);
 
     // Overall score.
@@ -648,7 +640,7 @@ function local_rubricgenerator_display_prepilot_results($results, $rubric)
         'div',
         html_writer::tag('strong', get_string('prepilot_predicted_grade', 'local_rubricgenerator') . ': ') .
             html_writer::tag('span', "{$totalscore}/{$totalpossible} ({$percentage}%)", [
-                'style' => "font-size: 1.5em; color: {$gradecolor};"
+                'style' => "font-size: 1.5em; color: {$gradecolor};",
             ]),
         ['style' => 'margin-bottom: 20px;']
     );
@@ -663,7 +655,7 @@ function local_rubricgenerator_display_prepilot_results($results, $rubric)
             $reasoning = $criterion['reasoning'] ?? '';
 
             echo html_writer::start_div('criterion-result', [
-                'style' => 'margin-bottom: 15px; padding: 10px; background: white; border-radius: 4px; border-left: 4px solid #28a745;'
+                'style' => 'margin-bottom: 15px; padding: 10px; background: white; border-radius: 4px; border-left: 4px solid #28a745;',
             ]);
 
             echo html_writer::tag(
@@ -696,11 +688,11 @@ function local_rubricgenerator_display_prepilot_results($results, $rubric)
     // Issues section.
     if (!empty($results['issues']) && is_array($results['issues']) && count($results['issues']) > 0) {
         echo html_writer::start_div('issues-section', [
-            'style' => 'margin-top: 20px; padding: 15px; background: #fff3cd; border-radius: 4px; border-left: 4px solid #ffc107;'
+            'style' => 'margin-top: 20px; padding: 15px; background: #fff3cd; border-radius: 4px; border-left: 4px solid #ffc107;',
         ]);
 
         echo html_writer::tag('strong', '⚠️ ' . get_string('prepilot_issues', 'local_rubricgenerator'), [
-            'style' => 'color: #856404;'
+            'style' => 'color: #856404;',
         ]);
 
         echo html_writer::start_tag('ul', ['style' => 'margin: 10px 0 0 20px;']);
@@ -914,8 +906,7 @@ echo $OUTPUT->footer();
  * @param array $assignmentcontext The assignment context data.
  * @return string The refinement prompt.
  */
-function local_rubricgenerator_build_refine_prompt($rubric, $request, $assignmentcontext)
-{
+function local_rubricgenerator_build_refine_prompt($rubric, $request, $assignmentcontext) {
     $maxgrade = $assignmentcontext['maxgrade'];
 
     // Convert current rubric to readable format.
@@ -967,8 +958,7 @@ Generate the refined rubric now:";
  * @param int $contextid The context ID.
  * @param string $returnurl The return URL.
  */
-function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $returnurl)
-{
+function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $returnurl) {
     global $OUTPUT;
 
     // Header.
@@ -1004,16 +994,16 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
     foreach ($rubric as $criterionname => $levels) {
         // Criterion header.
         echo html_writer::start_div('criterion-card', [
-            'style' => 'margin-bottom: 20px; border: 1px solid #dee2e6; border-radius: 8px; overflow: hidden;'
+            'style' => 'margin-bottom: 20px; border: 1px solid #dee2e6; border-radius: 8px; overflow: hidden;',
         ]);
 
         echo html_writer::tag('div', s($criterionname), [
-            'style' => 'background: #0073aa; color: white; padding: 12px 15px; font-weight: bold; font-size: 1.1em;'
+            'style' => 'background: #0073aa; color: white; padding: 12px 15px; font-weight: bold; font-size: 1.1em;',
         ]);
 
         // Levels container.
         echo html_writer::start_div('levels-container', [
-            'style' => 'display: flex; flex-wrap: wrap;'
+            'style' => 'display: flex; flex-wrap: wrap;',
         ]);
 
         // Sort levels by score descending.
@@ -1024,7 +1014,7 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
         foreach ($levels as $level) {
             $bgcolor = $level['score'] == 0 ? '#f8d7da' : '#f8f9fa';
             echo html_writer::start_div('level-item', [
-                'style' => "flex: 1; min-width: 200px; padding: 12px; border-right: 1px solid #dee2e6; background: {$bgcolor};"
+                'style' => "flex: 1; min-width: 200px; padding: 12px; border-right: 1px solid #dee2e6; background: {$bgcolor};",
             ]);
 
             echo html_writer::tag(
@@ -1034,7 +1024,7 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
             );
 
             echo html_writer::tag('div', s($level['definition']), [
-                'style' => 'font-size: 0.9em; line-height: 1.4;'
+                'style' => 'font-size: 0.9em; line-height: 1.4;',
             ]);
 
             echo html_writer::end_div();
@@ -1049,15 +1039,15 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
     // Pre-Pilot Test Section.
     echo html_writer::start_tag('div', [
         'class' => 'prepilot-section',
-        'style' => 'margin: 30px 0; padding: 20px; background: #fff3cd; border-radius: 8px; border: 1px solid #ffc107;'
+        'style' => 'margin: 30px 0; padding: 20px; background: #fff3cd; border-radius: 8px; border: 1px solid #ffc107;',
     ]);
 
     echo html_writer::tag('h4', '🧪 ' . get_string('prepilot_heading', 'local_rubricgenerator'), [
-        'style' => 'margin-top: 0; color: #856404;'
+        'style' => 'margin-top: 0; color: #856404;',
     ]);
 
     echo html_writer::tag('p', get_string('prepilot_desc', 'local_rubricgenerator'), [
-        'style' => 'color: #856404; margin-bottom: 15px;'
+        'style' => 'color: #856404; margin-bottom: 15px;',
     ]);
 
     // Pre-pilot form.
@@ -1083,14 +1073,14 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
     echo html_writer::start_div('mb-3');
     echo html_writer::tag('label', get_string('prepilot_upload', 'local_rubricgenerator'), [
         'for' => 'prepilot_file',
-        'style' => 'display: block; font-weight: bold; margin-bottom: 5px;'
+        'style' => 'display: block; font-weight: bold; margin-bottom: 5px;',
     ]);
     echo html_writer::empty_tag('input', [
         'type' => 'file',
         'name' => 'prepilot_file',
         'id' => 'prepilot_file',
         'accept' => '.txt,.pdf,.doc,.docx',
-        'style' => 'display: block; padding: 8px; border: 1px solid #ccc; border-radius: 4px; width: 100%; max-width: 400px;'
+        'style' => 'display: block; padding: 8px; border: 1px solid #ccc; border-radius: 4px; width: 100%; max-width: 400px;',
     ]);
     echo html_writer::end_div();
 
@@ -1098,14 +1088,14 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
     echo html_writer::start_div('mb-3');
     echo html_writer::tag('label', get_string('prepilot_paste', 'local_rubricgenerator'), [
         'for' => 'prepilot_text',
-        'style' => 'display: block; font-weight: bold; margin-bottom: 5px;'
+        'style' => 'display: block; font-weight: bold; margin-bottom: 5px;',
     ]);
     echo html_writer::tag('textarea', '', [
         'name' => 'prepilot_text',
         'id' => 'prepilot_text',
         'rows' => 6,
         'placeholder' => get_string('prepilot_paste_placeholder', 'local_rubricgenerator'),
-        'style' => 'width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; resize: vertical;'
+        'style' => 'width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; resize: vertical;',
     ]);
     echo html_writer::end_div();
 
@@ -1187,11 +1177,11 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
     // Refinement form.
     echo html_writer::start_tag('div', [
         'class' => 'refine-section',
-        'style' => 'margin: 30px 0; padding: 20px; background: #e7f3ff; border-radius: 8px; border: 1px solid #b3d7ff;'
+        'style' => 'margin: 30px 0; padding: 20px; background: #e7f3ff; border-radius: 8px; border: 1px solid #b3d7ff;',
     ]);
 
     echo html_writer::tag('h4', '💬 ' . get_string('refineprompt', 'local_rubricgenerator'), [
-        'style' => 'margin-top: 0;'
+        'style' => 'margin-top: 0;',
     ]);
 
     $pageurl = new moodle_url('/local/rubricgenerator/generate.php', [

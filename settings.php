@@ -1,5 +1,5 @@
 <?php
-// This file is part of Moodle - http://moodle.org/
+// This file is part of Moodle - https://moodle.org/
 //
 // Moodle is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -12,7 +12,7 @@
 // GNU General Public License for more details.
 //
 // You should have received a copy of the GNU General Public License
-// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
  * Admin settings for AI Rubric Generator.
@@ -42,27 +42,27 @@ if ($hassiteconfig) {
         [
             'key' => 'none',
             'name' => 'None (Default)',
-            'prompt' => ''
+            'prompt' => '',
         ],
         [
             'key' => 'academic',
             'name' => 'Academic (Formal & Rigorous)',
-            'prompt' => 'Use formal, scholarly language with precise terminology. Emphasize critical thinking, evidence-based analysis, and intellectual rigor. The tone should be objective and analytical.'
+            'prompt' => 'Use formal, scholarly language with precise terminology. Emphasize critical thinking, evidence-based analysis, and intellectual rigor. The tone should be objective and analytical.',
         ],
         [
             'key' => 'professional',
             'name' => 'Professional (Industry-focused & Practical)',
-            'prompt' => 'Use professional, industry-standard language focusing on practical application and real-world relevance. Emphasize workplace skills, deliverables, and professional standards.'
+            'prompt' => 'Use professional, industry-standard language focusing on practical application and real-world relevance. Emphasize workplace skills, deliverables, and professional standards.',
         ],
         [
             'key' => 'encouraging',
             'name' => 'Encouraging (Supportive & Growth-oriented)',
-            'prompt' => 'Use supportive, encouraging language that emphasizes growth and learning. Focus on constructive feedback, improvement opportunities, and celebrating progress. The tone should be warm and motivating.'
+            'prompt' => 'Use supportive, encouraging language that emphasizes growth and learning. Focus on constructive feedback, improvement opportunities, and celebrating progress. The tone should be warm and motivating.',
         ],
         [
             'key' => 'strict',
             'name' => 'Strict (High Standards & Precise)',
-            'prompt' => 'Use precise, exacting language with high standards. Emphasize accuracy, attention to detail, and meeting exact requirements. The tone should be demanding but fair.'
+            'prompt' => 'Use precise, exacting language with high standards. Emphasize accuracy, attention to detail, and meeting exact requirements. The tone should be demanding but fair.',
         ],
     ], JSON_PRETTY_PRINT);
 
@@ -88,7 +88,7 @@ if ($hassiteconfig) {
         [
             'key' => 'none',
             'name' => 'None (General Purpose)',
-            'prompt' => ''
+            'prompt' => '',
         ],
         [
             'key' => 'blooms',
@@ -101,7 +101,7 @@ Structure the rubric criteria to assess different cognitive levels:
 - Analyze (draw connections among ideas)
 - Evaluate (justify a decision or course of action)
 - Create (produce new or original work)
-Include at least 2-3 criteria that explicitly target higher-order thinking (Analyze, Evaluate, Create)."
+Include at least 2-3 criteria that explicitly target higher-order thinking (Analyze, Evaluate, Create).",
         ],
         [
             'key' => 'solo',
@@ -113,7 +113,7 @@ Structure the rubric levels to reflect increasing complexity of understanding:
 - Multistructural (several relevant aspects, but not integrated)
 - Relational (integrated understanding, connections made)
 - Extended Abstract (generalizes to new domains, creates new ideas)
-Each criterion's levels should progress through these stages."
+Each criterion's levels should progress through these stages.",
         ],
         [
             'key' => 'aacu',
@@ -123,7 +123,7 @@ Follow the VALUE rubric structure used in higher education accreditation:
 - Use 4 performance levels: Capstone (4), Milestones (3, 2), and Benchmark (1)
 - Criteria should be comprehensive and assess multiple dimensions
 - Language should be appropriate for undergraduate assessment
-- Focus on transferable skills and integrative learning"
+- Focus on transferable skills and integrative learning",
         ],
         [
             'key' => 'ib',
@@ -134,7 +134,7 @@ Follow IB assessment principles:
 - Criteria should assess both knowledge and skills
 - Include criterion for critical thinking and inquiry
 - Levels should show clear progression with specific expectations
-- Consider including reflection and self-management where appropriate"
+- Consider including reflection and self-management where appropriate",
         ],
         [
             'key' => 'webb',
@@ -145,7 +145,7 @@ Structure criteria to assess different cognitive complexity levels:
 - Level 2: Skills and Concepts (classify, organize, compare)
 - Level 3: Strategic Thinking (reasoning, planning, complex thinking)
 - Level 4: Extended Thinking (synthesis across disciplines, complex reasoning)
-Ensure the rubric includes criteria that assess DOK Levels 3 and 4."
+Ensure the rubric includes criteria that assess DOK Levels 3 and 4.",
         ],
         [
             'key' => 'marzano',
@@ -156,7 +156,7 @@ Structure criteria around Marzano's levels of processing:
 - Comprehension (integrating, symbolizing)
 - Analysis (matching, classifying, analyzing errors, generalizing, specifying)
 - Knowledge Utilization (decision making, problem solving, experimenting, investigating)
-Include criteria that assess meta-cognitive and self-system thinking where appropriate."
+Include criteria that assess meta-cognitive and self-system thinking where appropriate.",
         ],
     ], JSON_PRETTY_PRINT);
 
