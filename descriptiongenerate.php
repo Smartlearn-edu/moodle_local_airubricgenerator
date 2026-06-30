@@ -174,7 +174,7 @@ if ($formdata = $mform->get_data()) {
         echo html_writer::tag('textarea', htmlspecialchars($description, ENT_QUOTES, 'UTF-8'), [
             'id' => 'raw-description-content',
             'class' => 'd-none hidden',
-            'style' => 'display:none;'
+            'style' => 'display:none;',
         ]);
 
         echo html_writer::tag('button', get_string('descgen_copy', 'local_rubricgenerator'), [
