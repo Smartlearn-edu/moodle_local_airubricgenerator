@@ -740,6 +740,24 @@ if ($action === 'save' && !empty($rubricjson)) {
 
     $rubric = json_decode($rubricjson, true);
     if ($rubric && is_array($rubric)) {
+        // Validate rubric structure to prevent malformed data.
+        $isvalid = true;
+        foreach ($rubric as $criteriontext => $levels) {
+            if (!is_string($criteriontext) || empty(trim($criteriontext)) || !is_array($levels)) {
+                $isvalid = false;
+                break;
+            }
+            foreach ($levels as $level) {
+                if (!isset($level['definition']) || !isset($level['score']) || !is_numeric($level['score'])) {
+                    $isvalid = false;
+                    break;
+                }
+            }
+        }
+
+        if (!$isvalid) {
+            throw new moodle_exception('invalidrubricdata', 'local_rubricgenerator');
+        }
         // Create the grading definition.
         $definition = new stdClass();
         $definition->areaid = $areaid;
@@ -1176,7 +1194,7 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
         'name' => 'refinerequest',
         'rows' => 3,
         'style' => 'width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; margin-bottom: 15px;',
-        'placeholder' => 'E.g., "Make the grammar criterion worth only 10 points" or "Add a new criterion for Creativity"',
+        'placeholder' => get_string('refineprompt_placeholder', 'local_rubricgenerator'),
     ]);
 
     // Buttons container.

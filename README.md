@@ -22,7 +22,7 @@ The **AI Rubric Generator** is a Moodle local plugin that leverages specific AI 
 *   **Customizable Tone**: Use the same tone options as the rubric generator.
 *   **One-Click Apply**: Apply the generated description directly to your assignment.
 
-## Requirements
+## Requirements 
 
 *   **Moodle 4.5** or later (Requires `core_ai` subsystem).
 *   An enabled and configured AI provider in Moodle (e.g., OpenAI, Gemini, etc.) that supports text generation.

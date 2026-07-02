@@ -132,6 +132,11 @@ $string['prepilot_error'] = 'Failed to run pre-pilot test. Please try again.';
 $string['prepilot_no_submission'] = 'Please upload a file or paste submission text to test.';
 $string['prepilot_level_selected'] = 'Level';
 
+$string['invalidrubricdata'] = 'Invalid rubric data provided.';
+$string['refineprompt_placeholder'] = 'E.g., "Make the grammar criterion worth only 10 points" or "Add a new criterion for Creativity"';
+$string['extractingtext'] = 'Extracting text from file... please wait...';
+$string['errorextractingtext'] = 'Error extracting text from file. Please copy and paste the text manually.';
+
 // ============================================================================
 // Description Generator Strings.
 // ============================================================================

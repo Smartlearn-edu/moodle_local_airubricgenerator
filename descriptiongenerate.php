@@ -119,7 +119,7 @@ if ($action === 'apply' && !empty($generateddesc)) {
     require_sesskey();
 
     // Update the assignment's intro field.
-    $assign->intro = $generateddesc;
+    $assign->intro = clean_param($generateddesc, PARAM_CLEANHTML);
     $assign->introformat = FORMAT_HTML;
     $assign->timemodified = time();
     $DB->update_record('assign', $assign);
@@ -227,6 +227,32 @@ function local_rubricgenerator_get_course_sections($courseid) {
     $sections = [];
     $modinfo = get_fast_modinfo($courseid);
 
+    // Preload all module intros by module type.
+    $modinstances = [];
+    foreach ($modinfo->get_section_info_all() as $sectioninfo) {
+        $sectionnum = $sectioninfo->section;
+        if (isset($modinfo->sections[$sectionnum])) {
+            foreach ($modinfo->sections[$sectionnum] as $cmid) {
+                $cm = $modinfo->cms[$cmid];
+                if ($cm->visible && !$cm->deletioninprogress) {
+                    $modinstances[$cm->modname][] = $cm->instance;
+                }
+            }
+        }
+    }
+    
+    $modintros = [];
+    foreach ($modinstances as $modname => $instanceids) {
+        try {
+            $records = $DB->get_records_list($modname, 'id', $instanceids, '', 'id, intro');
+            foreach ($records as $rec) {
+                $modintros[$modname][$rec->id] = $rec->intro;
+            }
+        } catch (dml_exception $e) {
+            // Module might not have intro.
+        }
+    }
+
     foreach ($modinfo->get_section_info_all() as $sectioninfo) {
         $sectionnum = $sectioninfo->section;
 
@@ -236,11 +262,10 @@ function local_rubricgenerator_get_course_sections($courseid) {
             $sectionname = get_string('section') . ' ' . $sectionnum;
         }
 
-        // Get section summary/description.
+        // Get section summary from sectioninfo (no DB query needed).
         $sectionsummary = '';
-        $sectionrecord = $DB->get_record('course_sections', ['course' => $courseid, 'section' => $sectionnum]);
-        if ($sectionrecord && !empty($sectionrecord->summary)) {
-            $sectionsummary = strip_tags($sectionrecord->summary);
+        if (!empty($sectioninfo->summary)) {
+            $sectionsummary = strip_tags($sectioninfo->summary);
         }
 
         // Get activities in this section.
@@ -250,17 +275,8 @@ function local_rubricgenerator_get_course_sections($courseid) {
                 $cm = $modinfo->cms[$cmid];
                 if ($cm->visible && !$cm->deletioninprogress) {
                     $activitydesc = '';
-                    // Try to get activity description from the module table.
-                    $modtable = $cm->modname;
-                    $modrecord = null;
-                    try {
-                        $modrecord = $DB->get_record($modtable, ['id' => $cm->instance], 'intro, introformat', IGNORE_MISSING);
-                    } catch (dml_exception $e) {
-                        // Some modules (e.g. mod_subsection) may not have intro/introformat columns.
-                        // We safely ignore them.
-                    }
-                    if ($modrecord && !empty($modrecord->intro)) {
-                        $activitydesc = strip_tags($modrecord->intro);
+                    if (!empty($modintros[$cm->modname][$cm->instance])) {
+                        $activitydesc = strip_tags($modintros[$cm->modname][$cm->instance]);
                         // Truncate if too long.
                         if (strlen($activitydesc) > 300) {
                             $activitydesc = substr($activitydesc, 0, 300) . '...';
