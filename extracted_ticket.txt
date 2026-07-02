@@ -1,0 +1,869 @@
+AI Rubric Generator (local_rubricgenerator) - Moodle Marketplace Review Tickets - Jira Service Management
+Skip to:
+Skip to Main Content
+Help Center
+3
+Help Center
+Moodle Marketplace Review Tickets
+MMRT-105
+AI Rubric Generator (local_rubricgenerator)
+محمد نبيل
+raised this on Yesterday 5:21 AM
+Show details
+Activity
+Automatic response
+Today 6:04 AM
+Your request status has changed to In review.
+Volodymyr Dovhan
+Today 7:02 AM
+Hello,
+Thank you for the plugin and your contribution.
+I found a few issues during the review.
+Please address the reported issues and resubmit the plugin for review.
+Missing plugin license file
+Priority:
+BLOCKER
+Approval blocker:
+Licensing/IP compliance
+Recommendation
+The plugin package does not include a package-level license file. Add a root
+LICENSE
+file so reviewers and users can verify the licensing terms for the distributed plugin.
+Documentation:
+Moodle Marketplace Plugin Submission Guidelines | Licensing
+Code excerpts:
+File:
+LICENSE
+Missing package-level license file in the plugin root.
+Provide an accessible public bug tracker
+Priority:
+MEDIUM
+Recommendation
+The submitted repository/tracker URL is not publicly accessible. Moodle plugin maintainers are expected to provide a system where users can report bugs, issues, and feature requests. Please provide an accessible public bug tracker, for example by making the GitHub repository public and enabling GitHub Issues, or by adding another public tracker URL to the plugin metadata.
+Documentation:
+Plugin contribution | Moodle Developer Resources
+Code excerpts:
+Repository URL:
+<https://github.com/Smartlearn-edu/moodle_local_airubricgenerator
+>
+HTTP status: 404 Not Found
+GitHub API response: {"message":"Not Found","documentation_url":"https://docs.github.com/rest/repos/repos#get-a-repository","status":"404"}
+Validate raw rubric and generated-description payloads before saving
+Priority:
+HIGH
+Approval blocker:
+Security guidelines
+Recommendation
+PARAM_RAW
+is reasonable for JSON payloads only when the decoded data is strictly validated afterwards. Here
+rubricjson
+is stored in hidden form fields, posted back to
+generate.php
+, decoded with
+json_decode()
+, and only checked with
+is_array()
+before creating grading definitions, criteria, and levels. Add schema validation before saving: require a criterion-name string, require each criterion value to be a levels array, require each level to contain a clean text definition and numeric score, cast scores to the expected type, and reject malformed or unexpected keys. The generated assignment description path should also clean or validate allowed HTML before assigning it directly to
+assign->intro
+.
+Documentation:
+Security | Moodle Developer Resources
+Security | Moodle Developer Resources
+Code excerpts:
+File:
+generate.php
+718: // Handle different actions based on submitted data.
+719: $action = optional_param('action', '', PARAM_ALPHA);
+720: $rubricjson = optional_param('rubricjson', '', PARAM_RAW);
+...
+737: // Handle "Save to Moodle" action.
+738: if ($action === 'save' && !empty($rubricjson)) {
+739:     require_sesskey();
+741:     $rubric = json_decode($rubricjson, true);
+742:     if ($rubric && is_array($rubric)) {
+File:
+generate.php
+770:         // Create criteria and levels from rubric.
+771:         $criteriaorder = 0;
+772:         foreach ($rubric as $criteriontext => $levels) {
+773:             $criterion = new stdClass();
+774:             $criterion->definitionid = $definitionid;
+775:             $criterion->description = $criteriontext;
+776:             $criterion->descriptionformat = FORMAT_HTML;
+777:             $criterion->sortorder = $criteriaorder++;
+778:             $criterionid = $DB->insert_record('gradingform_rubric_criteria', $criterion);
+...
+781:             foreach ($levels as $level) {
+782:                 $levelobj = new stdClass();
+783:                 $levelobj->criterionid = $criterionid;
+784:                 $levelobj->definition = $level['definition'];
+785:                 $levelobj->definitionformat = FORMAT_HTML;
+786:                 $levelobj->score = $level['score'];
+787:                 $levelobj->sortorder = $levelsorder++;
+788:                 $DB->insert_record('gradingform_rubric_levels', $levelobj);
+File:
+descriptiongenerate.php
+106: // Handle actions.
+107: $action = optional_param('action', '', PARAM_ALPHA);
+108: $generateddesc = optional_param('generateddesc', '', PARAM_RAW);
+...
+117: // Handle "Apply to Assignment" action.
+118: if ($action === 'apply' && !empty($generateddesc)) {
+119:     require_sesskey();
+121:     // Update the assignment's intro field.
+122:     $assign->intro = $generateddesc;
+123:     $assign->introformat = FORMAT_HTML;
+Move hard-coded UI text to language strings
+Priority:
+MEDIUM
+Recommendation
+Some user-facing UI text is hard-coded in source files instead of being loaded from the plugin language pack. Move these strings to
+lang/en/local_rubricgenerator.php
+and use Moodle string APIs, such as
+get_string()
+in PHP and Moodle JavaScript string loading for AMD modules, so the UI can be translated. Configurable AI prompt defaults can remain configuration data; the issue here is the visible UI text.
+Documentation:
+Moodle Marketplace Plugin Submission Guidelines | Strings
+Code excerpts:
+File:
+amd/src/prepilot.js
+24:                     // Show processing indicator
+25:                     const originalPlaceholder = textArea.placeholder;
+26:                     textArea.placeholder = "Extracting text from file... please wait...";
+27:                     textArea.value = ""; // Clear current value
+...
+52:                     } catch (error) {
+53:                         console.error("Error extraction text:", error);
+54:                         textArea.value = "Error extracting text from file. Please copy and paste the text manually.";
+File:
+generate.php
+1174:     // Refinement text area.
+1175:     echo html_writer::tag('textarea', '', [
+1176:         'name' => 'refinerequest',
+1177:         'rows' => 3,
+1178:         'style' => 'width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; margin-bottom: 15px;',
+1179:         'placeholder' => 'E.g., "Make the grammar criterion worth only 10 points" or "Add a new criterion for Creativity"',
+1180:     ]);
+Course content extraction runs database queries inside section and activity loops
+Priority:
+MEDIUM
+Recommendation
+The description generator builds course context by looping over course sections and visible activities, then querying
+course_sections
+once per section and each activity module table once per activity. On larger courses this becomes an N+1 query pattern before each AI generation request. Use data already available from
+get_fast_modinfo()
+where possible and preload section/module records in bulk.
+Documentation:
+Data manipulation API | Moodle Developer Resources
+Code excerpts:
+File:
+descriptiongenerate.php
+224: function local_rubricgenerator_get_course_sections($courseid) {
+225:     global $DB;
+...
+230:     foreach ($modinfo->get_section_info_all() as $sectioninfo) {
+...
+239:         // Get section summary/description.
+240:         $sectionsummary = '';
+241:         $sectionrecord = $DB->get_record('course_sections', ['course' => $courseid, 'section' => $sectionnum]);
+File:
+descriptiongenerate.php
+246:         // Get activities in this section.
+247:         $activities = [];
+248:         if (isset($modinfo->sections[$sectionnum])) {
+249:             foreach ($modinfo->sections[$sectionnum] as $cmid) {
+250:                 $cm = $modinfo->cms[$cmid];
+...
+253:                     // Try to get activity description from the module table.
+254:                     $modtable = $cm->modname;
+255:                     $modrecord = null;
+256:                     try {
+257:                         $modrecord = $DB->get_record($modtable, ['id' => $cm->instance], 'intro, introformat', IGNORE_MISSING);
+Missing File Boilerplate Headers
+Priority:
+MEDIUM
+Recommendation
+The AMD source file has a documentation block but is missing the standard Moodle file boilerplate banner. Add the full Moodle boilerplate header before the file documentation block.
+Documentation:
+Moodle Marketplace Plugin Submission Guidelines | Boilerplate
+Code excerpts:
+File:
+amd/src/prepilot.js
+1: /**
+2:  * Pre-pilot test module for AI Rubric Generator.
+3:  *
+4:  * @module     local_rubricgenerator/prepilot
+5:  * @copyright  2026 Mohammad Nabil <mohammad@smartlearn.education>
+6:  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+7:  */
+Missing required marker: This file is part of Moodle banner
+Missing language string definitions
+Recommendation
+Missing language string definitions were detected. Please define missing strings in the plugin language file(s).
+Code excerpts:
+File:
+moodle_local_airubricgenerator/export.php
+Missing required string (string_key: invalidrubricdata, component: local_rubricgenerator, file: moodle_local_airubricgenerator/export.php, line: 39, context: moodle_exception)
+Automatic response
+Today 7:02 AM
+Your request status has changed to Changes needed.
+Add a comment
+Save
+Apps
+Approval for Jira
+Status
+Changes needed
+Notifications on
+Request type
+Plugin review
+Shared with
+محمد نبيل
+Creator
+Powered by
+Jira Service Management
+{"xsrfToken":"59bd653d7db66e3bb66e2f069a5655c51d832635_lin","user":{"accountId":"62e8aaf0f15eecaf500d8f16","avatars":{"xsmall":"https://secure.gravatar.com/avatar/05dfe5cc45f9c9b2c5654861f7c2a32d?d=https%3A%2F%2Favatar-management--avatars.us-west-2.prod.public.atl-paas.net%2Fdefault%2Fdefault-avatar-3.png","small":"https://secure.gravatar.com/avatar/05dfe5cc45f9c9b2c5654861f7c2a32d?d=https%3A%2F%2Favatar-management--avatars.us-west-2.prod.public.atl-paas.net%2Fdefault%2Fdefault-avatar-3.png","medium":"https://secure.gravatar.com/avatar/05dfe5cc45f9c9b2c5654861f7c2a32d?d=https%3A%2F%2Favatar-management--avatars.us-west-2.prod.public.atl-paas.net%2Fdefault%2Fdefault-avatar-3.png","large":"https://secure.gravatar.com/avatar/05dfe5cc45f9c9b2c5654861f7c2a32d?d=https%3A%2F%2Favatar-management--avatars.us-west-2.prod.public.atl-paas.net%2Fdefault%2Fdefault-avatar-3.png","xlarge":"https://secure.gravatar.com/avatar/05dfe5cc45f9c9b2c5654861f7c2a32d?d=https%3A%2F%2Favatar-management--avatars.us-west-2.prod.public.atl-paas.net%2Fdefault%2Fdefault-avatar-3.png"},"displayName":"محمد
+ 
+نبيل","email":"onlymade@gmail.com","timezone":{"id":"Australia/Perth","regionKey":"Australia","city":"Perth","gmtOffset":"(GMT+08:00)"},"language":{"key":"en_US","displayName":"English
+ (United 
+States)"},"storedLanguage":{"key":"en_US","displayName":"English (United
+ 
+States)"},"canChangePassword":true,"canUpdateUser":true,"customMenuLinks":[],"notificationType":"html","canAdministerJIRA":false,"atlassianAccountManaged":true,"agentForPortal":false,"requestDetailsShowHideAnnouncementVisible":true,"hasSiteAdministerAccess":false,"externalCustomer":false},"branding":{"id":"133","key":"jsmm2","name":"Moodle
+ Marketplace Review 
+Tickets","portalBaseUrl":"/servicedesk/customer/portal/133","logoUrl":"/rest/servicedesk/1/customer/viewport-resources/portal-logo/133/1","theme":{"headerBGColor":"#f98110","headerLinkColor":"#292929","headerLinkHoverColor":"#945010","headerLinkHoverBGColor":"#945010","headerBadgeColor":"#945010"}},"helpCenterBranding":{"logoId":"","isLogoAvailable":false,"helpCenterTitle":"Welcome
+ to the Help Center","sharedPortalName":"Help 
+Center","translations":{"en-GB":{"helpCenterTitle":"Welcome to the Help 
+Center","sharedPortalName":"Help Center","localeDisplayName":"English 
+(United 
+Kingdom)"}},"canEditAnnouncement":false,"siteDefaultLanguageTag":"en-GB","userLanguageTag":"en-US","portalThemeColor":"#0074e0","helpCenterTitleColor":"#ffffff","useDefaultBanner":true,"isBannerAvailable":false,"topBarColor":"#0074e0","topBarTextColor":"#ffffff","hasTopBarBeenSplit":true},"reqDetails":{"reporter":{"email":"onlymade@gmail.com","displayName":"محمد
+ 
+نبيل","avatarUrl":"https://secure.gravatar.com/avatar/05dfe5cc45f9c9b2c5654861f7c2a32d?d=https%3A%2F%2Favatar-management--avatars.us-west-2.prod.public.atl-paas.net%2Fdefault%2Fdefault-avatar-3.png","accountId":"62e8aaf0f15eecaf500d8f16"},"participants":[],"organisations":[],"requestTypeName":"Plugin
+ 
+review","key":"MMRT-105","projectId":"11011","issueType":"10508","issueTypeName":"Plugin
+ 
+review","issue":{"id":297926,"key":"MMRT-105","reporter":{"email":"onlymade@gmail.com","displayName":"محمد
+ 
+نبيل","avatarUrl":"https://secure.gravatar.com/avatar/05dfe5cc45f9c9b2c5654861f7c2a32d?d=https%3A%2F%2Favatar-management--avatars.us-west-2.prod.public.atl-paas.net%2Fdefault%2Fdefault-avatar-3.png","accountId":"62e8aaf0f15eecaf500d8f16"},"assignee":{"displayName":"Volodymyr
+ 
+Dovhan","avatarUrl":"https://avatar-management--avatars.us-west-2.prod.public.atl-paas.net/initials/VD-1.png","accountId":"712020:1ae810cd-615e-44e4-854d-1c1f4f70db97"},"participants":[],"organisations":[],"sequence":105,"serviceDeskKey":"jsmm2","requestTypeName":"Plugin
+ review","requestTypeId":383,"summary":"AI Rubric Generator 
+(local_rubricgenerator)","isNew":false,"status":"Changes 
+needed","date":"2026-06-30T21:21:04+0000","friendlyDate":"Yesterday 5:21
+ 
+AM","fields":[{"id":"description","label":"Description","value":{"adf":"{\"type\":\"doc\",\"version\":1,\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"A
+ new plugin file is now ready for review in Moodle 
+Marketplace:\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"https://marketplace.moodle.com/plugins/108\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://marketplace.moodle.com/plugins/108\"}}]}]}]}"}}],"activityStream":[{"type":"status-update","activityText":"In
+ review","date":"2026-07-01T22:04:26+0000","friendlyDate":"Today 6:04 
+AM","status":"In 
+review"},{"type":"worker-comment","activityText":"","date":"2026-07-01T23:02:02+0000","friendlyDate":"Today
+ 7:02 AM","author":"Volodymyr 
+Dovhan","avatarUrl":"https://avatar-management--avatars.us-west-2.prod.public.atl-paas.net/initials/VD-1.png","commentId":1156550,"comment":"<p>Hello,<br>\nThank
+ you for the plugin and your contribution.</p>\n\n<p>I found
+ a few issues during the review.</p>\n\n<p>Please address 
+the reported issues and resubmit the plugin for 
+review.</p>\n\n<ol>\n\t<li>Missing plugin license 
+file</li>\n</ol>\n\n\n<p><b>Priority:</b> 
+<tt>BLOCKER</tt></p>\n\n<p><b>Approval 
+blocker:</b> <tt>Licensing/IP 
+compliance</tt></p>\n\n<p><b>Recommendation</b><br>\nThe
+ plugin package does not include a package-level license file. Add a 
+root <tt>LICENSE</tt> file so reviewers and users can verify
+ the licensing terms for the distributed 
+plugin.</p>\n\n<p>Documentation:</p>\n\n<ul>\n\t<li><a
+ 
+href=\"https://moodle.atlassian.net/wiki/external/ODRhYjAyNTY4NDVmNGJlNjljN2ViMzkwYzdmYmIwMGI#Licensing\"
+ title=\"smart-link\" class=\"external-link\" rel=\"nofollow 
+noreferrer\">https://moodle.atlassian.net/wiki/external/ODRhYjAyNTY4NDVmNGJlNjljN2ViMzkwYzdmYmIwMGI#Licensing</a></li>\n</ul>\n\n\n<p>Code
+ excerpts:</p>\n\n<ul>\n\t<li>File: 
+<tt>LICENSE</tt></li>\n</ul>\n\n\n<div 
+class=\"preformatted panel\" style=\"border-width: 1px;\"><div 
+class=\"preformattedContent panelContent\">\n<pre>Missing 
+package-level license file in the plugin 
+root.</pre>\n</div></div>\n\n<ol>\n\t<li>Provide
+ an accessible public bug 
+tracker</li>\n</ol>\n\n\n<p><b>Priority:</b>
+ 
+<tt>MEDIUM</tt></p>\n\n<p><b>Recommendation</b><br>\nThe
+ submitted repository/tracker URL is not publicly accessible. Moodle 
+plugin maintainers are expected to provide a system where users can 
+report bugs, issues, and feature requests. Please provide an accessible 
+public bug tracker, for example by making the GitHub repository public 
+and enabling GitHub Issues, or by adding another public tracker URL to 
+the plugin 
+metadata.</p>\n\n<p>Documentation:</p>\n\n<ul>\n\t<li><a
+ href=\"https://moodledev.io/general/community/plugincontribution\" 
+title=\"smart-link\" class=\"external-link\" rel=\"nofollow 
+noreferrer\">https://moodledev.io/general/community/plugincontribution</a></li>\n</ul>\n\n\n<p>Code
+ excerpts:</p>\n\n<ul>\n\t<li>Repository URL: 
+<tt>&lt;<a 
+href=\"https://github.com/Smartlearn-edu/moodle_local_airubricgenerator\"
+ class=\"external-link\" rel=\"nofollow 
+noreferrer\">https://github.com/Smartlearn-edu/moodle_local_airubricgenerator</a></tt>&gt;</li>\n</ul>\n\n\n<div
+ class=\"preformatted panel\" style=\"border-width: 1px;\"><div 
+class=\"preformattedContent panelContent\">\n<pre>HTTP status: 
+404 Not Found\nGitHub API response: {\"message\":\"Not 
+Found\",\"documentation_url\":\"https://docs.github.com/rest/repos/repos#get-a-repository\",\"status\":\"404\"}</pre>\n</div></div>\n\n<ol>\n\t<li>Validate
+ raw rubric and generated-description payloads before 
+saving</li>\n</ol>\n\n\n<p><b>Priority:</b>
+ <tt>HIGH</tt></p>\n\n<p><b>Approval 
+blocker:</b> <tt>Security 
+guidelines</tt></p>\n\n<p><b>Recommendation</b><br>\n<tt>PARAM_RAW</tt>
+ is reasonable for JSON payloads only when the decoded data is strictly 
+validated afterwards. Here <tt>rubricjson</tt> is stored in 
+hidden form fields, posted back to <tt>generate.php</tt>, 
+decoded with <tt>json_decode()</tt>, and only checked with 
+<tt>is_array()</tt> before creating grading definitions, 
+criteria, and levels. Add schema validation before saving: require a 
+criterion-name string, require each criterion value to be a levels 
+array, require each level to contain a clean text definition and numeric
+ score, cast scores to the expected type, and reject malformed or 
+unexpected keys. The generated assignment description path should also 
+clean or validate allowed HTML before assigning it directly to 
+<tt>assign-&gt;intro</tt>.</p>\n\n<p>Documentation:</p>\n\n<ul>\n\t<li><a
+ 
+href=\"https://moodledev.io/general/development/policies/security#dont-trust-any-input-from-users\"
+ title=\"smart-link\" class=\"external-link\" rel=\"nofollow 
+noreferrer\">https://moodledev.io/general/development/policies/security#dont-trust-any-input-from-users</a></li>\n\t<li><a
+ 
+href=\"https://moodledev.io/general/development/policies/security#session-security\"
+ title=\"smart-link\" class=\"external-link\" rel=\"nofollow 
+noreferrer\">https://moodledev.io/general/development/policies/security#session-security</a></li>\n</ul>\n\n\n<p>Code
+ excerpts:</p>\n\n<ul>\n\t<li>File: 
+<tt>generate.php</tt></li>\n</ul>\n\n\n<div 
+class=\"preformatted panel\" style=\"border-width: 1px;\"><div 
+class=\"preformattedContent panelContent\">\n<pre>718: // 
+Handle different actions based on submitted data.\n719: $action = 
+optional_param('action', '', PARAM_ALPHA);\n720: $rubricjson = 
+optional_param('rubricjson', '', PARAM_RAW);\n...\n737: // Handle \"Save
+ to Moodle\" action.\n738: if ($action === 'save' &amp;&amp; 
+!empty($rubricjson)) {\n739:     require_sesskey();\n741:     $rubric = 
+json_decode($rubricjson, true);\n742:     if ($rubric &amp;&amp;
+ is_array($rubric)) 
+{</pre>\n</div></div>\n\n<ul>\n\t<li>File:
+ <tt>generate.php</tt></li>\n</ul>\n\n\n<div 
+class=\"preformatted panel\" style=\"border-width: 1px;\"><div 
+class=\"preformattedContent panelContent\">\n<pre>770:         
+// Create criteria and levels from rubric.\n771:         $criteriaorder =
+ 0;\n772:         foreach ($rubric as $criteriontext =&gt; $levels) 
+{\n773:             $criterion = new stdClass();\n774:             
+$criterion-&gt;definitionid = $definitionid;\n775:             
+$criterion-&gt;description = $criteriontext;\n776:             
+$criterion-&gt;descriptionformat = FORMAT_HTML;\n777:             
+$criterion-&gt;sortorder = $criteriaorder++;\n778:             
+$criterionid = $DB-&gt;insert_record('gradingform_rubric_criteria', 
+$criterion);\n...\n781:             foreach ($levels as $level) {\n782: 
+                $levelobj = new stdClass();\n783:                 
+$levelobj-&gt;criterionid = $criterionid;\n784:                 
+$levelobj-&gt;definition = $level['definition'];\n785:              
+   $levelobj-&gt;definitionformat = FORMAT_HTML;\n786:              
+   $levelobj-&gt;score = $level['score'];\n787:                 
+$levelobj-&gt;sortorder = $levelsorder++;\n788:                 
+$DB-&gt;insert_record('gradingform_rubric_levels', 
+$levelobj);</pre>\n</div></div>\n\n<ul>\n\t<li>File:
+ 
+<tt>descriptiongenerate.php</tt></li>\n</ul>\n\n\n<div
+ class=\"preformatted panel\" style=\"border-width: 1px;\"><div 
+class=\"preformattedContent panelContent\">\n<pre>106: // 
+Handle actions.\n107: $action = optional_param('action', '', 
+PARAM_ALPHA);\n108: $generateddesc = optional_param('generateddesc', '',
+ PARAM_RAW);\n...\n117: // Handle \"Apply to Assignment\" action.\n118: 
+if ($action === 'apply' &amp;&amp; !empty($generateddesc)) 
+{\n119:     require_sesskey();\n121:     // Update the assignment's 
+intro field.\n122:     $assign-&gt;intro = $generateddesc;\n123:    
+ $assign-&gt;introformat = 
+FORMAT_HTML;</pre>\n</div></div>\n\n<ol>\n\t<li>Move
+ hard-coded UI text to language 
+strings</li>\n</ol>\n\n\n<p><b>Priority:</b>
+ 
+<tt>MEDIUM</tt></p>\n\n<p><b>Recommendation</b><br>\nSome
+ user-facing UI text is hard-coded in source files instead of being 
+loaded from the plugin language pack. Move these strings to 
+<tt>lang/en/local_rubricgenerator.php</tt> and use Moodle 
+string APIs, such as <tt>get_string()</tt> in PHP and Moodle
+ JavaScript string loading for AMD modules, so the UI can be translated.
+ Configurable AI prompt defaults can remain configuration data; the 
+issue here is the visible UI 
+text.</p>\n\n<p>Documentation:</p>\n\n<ul>\n\t<li><a
+ 
+href=\"https://moodle.atlassian.net/wiki/external/ODRhYjAyNTY4NDVmNGJlNjljN2ViMzkwYzdmYmIwMGI#Strings\"
+ title=\"smart-link\" class=\"external-link\" rel=\"nofollow 
+noreferrer\">https://moodle.atlassian.net/wiki/external/ODRhYjAyNTY4NDVmNGJlNjljN2ViMzkwYzdmYmIwMGI#Strings</a></li>\n</ul>\n\n\n<p>Code
+ excerpts:</p>\n\n<ul>\n\t<li>File: 
+<tt>amd/src/prepilot.js</tt></li>\n</ul>\n\n\n<div
+ class=\"preformatted panel\" style=\"border-width: 1px;\"><div 
+class=\"preformattedContent panelContent\">\n<pre>24:          
+           // Show processing indicator\n25:                     const 
+originalPlaceholder = textArea.placeholder;\n26:                     
+textArea.placeholder = \"Extracting text from file... please 
+wait...\";\n27:                     textArea.value = \"\"; // Clear 
+current value\n...\n52:                     } catch (error) {\n53:      
+                   console.error(\"Error extraction text:\", 
+error);\n54:                         textArea.value = \"Error extracting
+ text from file. Please copy and paste the text 
+manually.\";</pre>\n</div></div>\n\n<ul>\n\t<li>File:
+ <tt>generate.php</tt></li>\n</ul>\n\n\n<div 
+class=\"preformatted panel\" style=\"border-width: 1px;\"><div 
+class=\"preformattedContent panelContent\">\n<pre>1174:     // 
+Refinement text area.\n1175:     echo html_writer::tag('textarea', '', 
+[\n1176:         'name' =&gt; 'refinerequest',\n1177:         'rows'
+ =&gt; 3,\n1178:         'style' =&gt; 'width: 100%; padding: 
+10px; border: 1px solid #ccc; border-radius: 4px; margin-bottom: 
+15px;',\n1179:         'placeholder' =&gt; 'E.g., \"Make the grammar
+ criterion worth only 10 points\" or \"Add a new criterion for 
+Creativity\"',\n1180:     
+]);</pre>\n</div></div>\n\n<ol>\n\t<li>Course
+ content extraction runs database queries inside section and activity 
+loops</li>\n</ol>\n\n\n<p><b>Priority:</b>
+ 
+<tt>MEDIUM</tt></p>\n\n<p><b>Recommendation</b><br>\nThe
+ description generator builds course context by looping over course 
+sections and visible activities, then querying 
+<tt>course_sections</tt> once per section and each activity 
+module table once per activity. On larger courses this becomes an N+1 
+query pattern before each AI generation request. Use data already 
+available from <tt>get_fast_modinfo()</tt> where possible 
+and preload section/module records in 
+bulk.</p>\n\n<p>Documentation:</p>\n\n<ul>\n\t<li><a
+ href=\"https://moodledev.io/docs/4.5/apis/core/dml#performance\" 
+title=\"smart-link\" class=\"external-link\" rel=\"nofollow 
+noreferrer\">https://moodledev.io/docs/4.5/apis/core/dml#performance</a></li>\n</ul>\n\n\n<p>Code
+ excerpts:</p>\n\n<ul>\n\t<li>File: 
+<tt>descriptiongenerate.php</tt></li>\n</ul>\n\n\n<div
+ class=\"preformatted panel\" style=\"border-width: 1px;\"><div 
+class=\"preformattedContent panelContent\">\n<pre>224: function
+ local_rubricgenerator_get_course_sections($courseid) {\n225:     global
+ $DB;\n...\n230:     foreach ($modinfo-&gt;get_section_info_all() as
+ $sectioninfo) {\n...\n239:         // Get section 
+summary/description.\n240:         $sectionsummary = '';\n241:         
+$sectionrecord = $DB-&gt;get_record('course_sections', ['course' 
+=&gt; $courseid, 'section' =&gt; 
+$sectionnum]);</pre>\n</div></div>\n\n<ul>\n\t<li>File:
+ 
+<tt>descriptiongenerate.php</tt></li>\n</ul>\n\n\n<div
+ class=\"preformatted panel\" style=\"border-width: 1px;\"><div 
+class=\"preformattedContent panelContent\">\n<pre>246:         
+// Get activities in this section.\n247:         $activities = [];\n248:
+         if (isset($modinfo-&gt;sections[$sectionnum])) {\n249:     
+        foreach ($modinfo-&gt;sections[$sectionnum] as $cmid) 
+{\n250:                 $cm = $modinfo-&gt;cms[$cmid];\n...\n253:   
+                  // Try to get activity description from the module 
+table.\n254:                     $modtable = $cm-&gt;modname;\n255: 
+                    $modrecord = null;\n256:                     try 
+{\n257:                         $modrecord = 
+$DB-&gt;get_record($modtable, ['id' =&gt; $cm-&gt;instance],
+ 'intro, introformat', 
+IGNORE_MISSING);</pre>\n</div></div>\n\n<ol>\n\t<li>Missing
+ File Boilerplate 
+Headers</li>\n</ol>\n\n\n<p><b>Priority:</b>
+ 
+<tt>MEDIUM</tt></p>\n\n<p><b>Recommendation</b><br>\nThe
+ AMD source file has a documentation block but is missing the standard 
+Moodle file boilerplate banner. Add the full Moodle boilerplate header 
+before the file documentation 
+block.</p>\n\n<p>Documentation:</p>\n\n<ul>\n\t<li><a
+ 
+href=\"https://moodle.atlassian.net/wiki/external/ODRhYjAyNTY4NDVmNGJlNjljN2ViMzkwYzdmYmIwMGI#Boilerplate\"
+ title=\"smart-link\" class=\"external-link\" rel=\"nofollow 
+noreferrer\">https://moodle.atlassian.net/wiki/external/ODRhYjAyNTY4NDVmNGJlNjljN2ViMzkwYzdmYmIwMGI#Boilerplate</a></li>\n</ul>\n\n\n<p>Code
+ excerpts:</p>\n\n<ul>\n\t<li>File: 
+<tt>amd/src/prepilot.js</tt></li>\n</ul>\n\n\n<div
+ class=\"preformatted panel\" style=\"border-width: 1px;\"><div 
+class=\"preformattedContent panelContent\">\n<pre>1: /**\n2:  *
+ Pre-pilot test module for AI Rubric Generator.\n3:  *\n4:  * @module   
+  local_rubricgenerator/prepilot\n5:  * @copyright  2026 Mohammad Nabil 
+&lt;mohammad@smartlearn.education&gt;\n6:  * @license    
+https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later\n7:  
+*/\n\nMissing required marker: This file is part of Moodle 
+banner</pre>\n</div></div>\n\n<ol>\n\t<li>Missing
+ language string 
+definitions</li>\n</ol>\n\n\n<p><b>Recommendation</b><br>\nMissing
+ language string definitions were detected. Please define missing 
+strings in the plugin language file(s).</p>\n\n<p>Code 
+excerpts:</p>\n\n<ul>\n\t<li>File: 
+<tt>moodle_local_airubricgenerator/export.php</tt></li>\n</ul>\n\n\n<div
+ class=\"preformatted panel\" style=\"border-width: 1px;\"><div 
+class=\"preformattedContent panelContent\">\n<pre>Missing 
+required string (string_key: invalidrubricdata, component: 
+local_rubricgenerator, file: moodle_local_airubricgenerator/export.php, 
+line: 39, context: 
+moodle_exception)</pre>\n</div></div>","rawComment":"Hello,\nThank
+ you for the plugin and your contribution.\n\nI found a few issues 
+during the review.\n\nPlease address the reported issues and resubmit 
+the plugin for review.\n\n# Missing plugin license file\n\n*Priority:* 
+{{BLOCKER}}\n\n*Approval blocker:* {{Licensing/IP 
+compliance}}\n\n*Recommendation*\nThe plugin package does not include a 
+package-level license file. Add a root {{LICENSE}} file so reviewers and
+ users can verify the licensing terms for the distributed 
+plugin.\n\nDocumentation:\n\n* 
+[https://moodle.atlassian.net/wiki/external/ODRhYjAyNTY4NDVmNGJlNjljN2ViMzkwYzdmYmIwMGI#Licensing|https://moodle.atlassian.net/wiki/external/ODRhYjAyNTY4NDVmNGJlNjljN2ViMzkwYzdmYmIwMGI#Licensing|smart-link]
+ \n\nCode excerpts:\n\n* File: {{LICENSE}}\n\n{noformat}Missing 
+package-level license file in the plugin root.{noformat}\n\n# Provide an
+ accessible public bug tracker\n\n*Priority:* 
+{{MEDIUM}}\n\n*Recommendation*\nThe submitted repository/tracker URL is 
+not publicly accessible. Moodle plugin maintainers are expected to 
+provide a system where users can report bugs, issues, and feature 
+requests. Please provide an accessible public bug tracker, for example 
+by making the GitHub repository public and enabling GitHub Issues, or by
+ adding another public tracker URL to the plugin 
+metadata.\n\nDocumentation:\n\n* 
+[https://moodledev.io/general/community/plugincontribution|https://moodledev.io/general/community/plugincontribution|smart-link]
+ \n\nCode excerpts:\n\n* Repository URL: 
+{{<https://github.com/Smartlearn-edu/moodle_local_airubricgenerator}}>\n\n{noformat}HTTP
+ status: 404 Not Found\nGitHub API response: {\"message\":\"Not 
+Found\",\"documentation_url\":\"https://docs.github.com/rest/repos/repos#get-a-repository\",\"status\":\"404\"}{noformat}\n\n#
+ Validate raw rubric and generated-description payloads before 
+saving\n\n*Priority:* {{HIGH}}\n\n*Approval blocker:* {{Security 
+guidelines}}\n\n*Recommendation*\n{{PARAM_RAW}} is reasonable for JSON 
+payloads only when the decoded data is strictly validated afterwards. 
+Here {{rubricjson}} is stored in hidden form fields, posted back to 
+{{generate.php}}, decoded with {{json_decode()}}, and only checked with 
+{{is_array()}} before creating grading definitions, criteria, and 
+levels. Add schema validation before saving: require a criterion-name 
+string, require each criterion value to be a levels array, require each 
+level to contain a clean text definition and numeric score, cast scores 
+to the expected type, and reject malformed or unexpected keys. The 
+generated assignment description path should also clean or validate 
+allowed HTML before assigning it directly to 
+{{assign->intro}}.\n\nDocumentation:\n\n* 
+[https://moodledev.io/general/development/policies/security#dont-trust-any-input-from-users|https://moodledev.io/general/development/policies/security#dont-trust-any-input-from-users|smart-link]
+ \n* 
+[https://moodledev.io/general/development/policies/security#session-security|https://moodledev.io/general/development/policies/security#session-security|smart-link]
+ \n\nCode excerpts:\n\n* File: {{generate.php}}\n\n{noformat}718: // 
+Handle different actions based on submitted data.\n719: $action = 
+optional_param('action', '', PARAM_ALPHA);\n720: $rubricjson = 
+optional_param('rubricjson', '', PARAM_RAW);\n...\n737: // Handle \"Save
+ to Moodle\" action.\n738: if ($action === 'save' && 
+!empty($rubricjson)) {\n739:     require_sesskey();\n741:     $rubric = 
+json_decode($rubricjson, true);\n742:     if ($rubric && 
+is_array($rubric)) {{noformat}\n\n* File: 
+{{generate.php}}\n\n{noformat}770:         // Create criteria and levels
+ from rubric.\n771:         $criteriaorder = 0;\n772:         foreach 
+($rubric as $criteriontext => $levels) {\n773:             $criterion
+ = new stdClass();\n774:             $criterion->definitionid = 
+$definitionid;\n775:             $criterion->description = 
+$criteriontext;\n776:             $criterion->descriptionformat = 
+FORMAT_HTML;\n777:             $criterion->sortorder = 
+$criteriaorder++;\n778:             $criterionid = 
+$DB->insert_record('gradingform_rubric_criteria', 
+$criterion);\n...\n781:             foreach ($levels as $level) {\n782: 
+                $levelobj = new stdClass();\n783:                 
+$levelobj->criterionid = $criterionid;\n784:                 
+$levelobj->definition = $level['definition'];\n785:                 
+$levelobj->definitionformat = FORMAT_HTML;\n786:                 
+$levelobj->score = $level['score'];\n787:                 
+$levelobj->sortorder = $levelsorder++;\n788:                 
+$DB->insert_record('gradingform_rubric_levels', 
+$levelobj);{noformat}\n\n* File: 
+{{descriptiongenerate.php}}\n\n{noformat}106: // Handle actions.\n107: 
+$action = optional_param('action', '', PARAM_ALPHA);\n108: 
+$generateddesc = optional_param('generateddesc', '', 
+PARAM_RAW);\n...\n117: // Handle \"Apply to Assignment\" action.\n118: 
+if ($action === 'apply' && !empty($generateddesc)) {\n119:     
+require_sesskey();\n121:     // Update the assignment's intro 
+field.\n122:     $assign->intro = $generateddesc;\n123:     
+$assign->introformat = FORMAT_HTML;{noformat}\n\n# Move hard-coded UI
+ text to language strings\n\n*Priority:* 
+{{MEDIUM}}\n\n*Recommendation*\nSome user-facing UI text is hard-coded 
+in source files instead of being loaded from the plugin language pack. 
+Move these strings to {{lang/en/local_rubricgenerator.php}} and use 
+Moodle string APIs, such as {{get_string()}} in PHP and Moodle 
+JavaScript string loading for AMD modules, so the UI can be translated. 
+Configurable AI prompt defaults can remain configuration data; the issue
+ here is the visible UI text.\n\nDocumentation:\n\n* 
+[https://moodle.atlassian.net/wiki/external/ODRhYjAyNTY4NDVmNGJlNjljN2ViMzkwYzdmYmIwMGI#Strings|https://moodle.atlassian.net/wiki/external/ODRhYjAyNTY4NDVmNGJlNjljN2ViMzkwYzdmYmIwMGI#Strings|smart-link]
+ \n\nCode excerpts:\n\n* File: {{amd/src/prepilot.js}}\n\n{noformat}24: 
+                    // Show processing indicator\n25:                   
+  const originalPlaceholder = textArea.placeholder;\n26:                
+     textArea.placeholder = \"Extracting text from file... please 
+wait...\";\n27:                     textArea.value = \"\"; // Clear 
+current value\n...\n52:                     } catch (error) {\n53:      
+                   console.error(\"Error extraction text:\", 
+error);\n54:                         textArea.value = \"Error extracting
+ text from file. Please copy and paste the text 
+manually.\";{noformat}\n\n* File: {{generate.php}}\n\n{noformat}1174:   
+  // Refinement text area.\n1175:     echo html_writer::tag('textarea', 
+'', [\n1176:         'name' => 'refinerequest',\n1177:         'rows'
+ => 3,\n1178:         'style' => 'width: 100%; padding: 10px; 
+border: 1px solid #ccc; border-radius: 4px; margin-bottom: 
+15px;',\n1179:         'placeholder' => 'E.g., \"Make the grammar 
+criterion worth only 10 points\" or \"Add a new criterion for 
+Creativity\"',\n1180:     ]);{noformat}\n\n# Course content extraction 
+runs database queries inside section and activity loops\n\n*Priority:* 
+{{MEDIUM}}\n\n*Recommendation*\nThe description generator builds course 
+context by looping over course sections and visible activities, then 
+querying {{course_sections}} once per section and each activity module 
+table once per activity. On larger courses this becomes an N+1 query 
+pattern before each AI generation request. Use data already available 
+from {{get_fast_modinfo()}} where possible and preload section/module 
+records in bulk.\n\nDocumentation:\n\n* 
+[https://moodledev.io/docs/4.5/apis/core/dml#performance|https://moodledev.io/docs/4.5/apis/core/dml#performance|smart-link]
+ \n\nCode excerpts:\n\n* File: 
+{{descriptiongenerate.php}}\n\n{noformat}224: function 
+local_rubricgenerator_get_course_sections($courseid) {\n225:     global 
+$DB;\n...\n230:     foreach ($modinfo->get_section_info_all() as 
+$sectioninfo) {\n...\n239:         // Get section 
+summary/description.\n240:         $sectionsummary = '';\n241:         
+$sectionrecord = $DB->get_record('course_sections', ['course' => 
+$courseid, 'section' => $sectionnum]);{noformat}\n\n* File: 
+{{descriptiongenerate.php}}\n\n{noformat}246:         // Get activities 
+in this section.\n247:         $activities = [];\n248:         if 
+(isset($modinfo->sections[$sectionnum])) {\n249:             foreach 
+($modinfo->sections[$sectionnum] as $cmid) {\n250:                 
+$cm = $modinfo->cms[$cmid];\n...\n253:                     // Try to 
+get activity description from the module table.\n254:                   
+  $modtable = $cm->modname;\n255:                     $modrecord = 
+null;\n256:                     try {\n257:                         
+$modrecord = $DB->get_record($modtable, ['id' => 
+$cm->instance], 'intro, introformat', IGNORE_MISSING);{noformat}\n\n#
+ Missing File Boilerplate Headers\n\n*Priority:* 
+{{MEDIUM}}\n\n*Recommendation*\nThe AMD source file has a documentation 
+block but is missing the standard Moodle file boilerplate banner. Add 
+the full Moodle boilerplate header before the file documentation 
+block.\n\nDocumentation:\n\n* 
+[https://moodle.atlassian.net/wiki/external/ODRhYjAyNTY4NDVmNGJlNjljN2ViMzkwYzdmYmIwMGI#Boilerplate|https://moodle.atlassian.net/wiki/external/ODRhYjAyNTY4NDVmNGJlNjljN2ViMzkwYzdmYmIwMGI#Boilerplate|smart-link]
+ \n\nCode excerpts:\n\n* File: {{amd/src/prepilot.js}}\n\n{noformat}1: 
+/**\n2:  * Pre-pilot test module for AI Rubric Generator.\n3:  *\n4:  * 
+@module     local_rubricgenerator/prepilot\n5:  * @copyright  2026 
+Mohammad Nabil <mohammad@smartlearn.education>\n6:  * @license    
+https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later\n7:  
+*/\n\nMissing required marker: This file is part of Moodle 
+banner{noformat}\n\n# Missing language string 
+definitions\n\n*Recommendation*\nMissing language string definitions 
+were detected. Please define missing strings in the plugin language 
+file(s).\n\nCode excerpts:\n\n* File: 
+{{moodle_local_airubricgenerator/export.php}}\n\n{noformat}Missing 
+required string (string_key: invalidrubricdata, component: 
+local_rubricgenerator, file: moodle_local_airubricgenerator/export.php, 
+line: 39, context: 
+moodle_exception){noformat}","adfComment":"{\"type\":\"doc\",\"version\":1,\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Hello,\"},{\"type\":\"hardBreak\"},{\"type\":\"text\",\"text\":\"Thank
+ you for the plugin and your 
+contribution.\"}],\"attrs\":{\"localId\":\"5c576497a74a\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"I
+ found a few issues during the 
+review.\"}],\"attrs\":{\"localId\":\"0a6364b94a4c\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Please
+ address the reported issues and resubmit the plugin for 
+review.\"}],\"attrs\":{\"localId\":\"1cb2ccd42e6c\"}},{\"type\":\"orderedList\",\"attrs\":{\"order\":1,\"localId\":\"66dcfe97f244\"},\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"fc2ff1facc82\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Missing
+ plugin license 
+file\"}],\"attrs\":{\"localId\":\"c743149f3e31\"}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Priority:\",\"marks\":[{\"type\":\"strong\"}]},{\"type\":\"text\",\"text\":\"
+ 
+\"},{\"type\":\"text\",\"text\":\"BLOCKER\",\"marks\":[{\"type\":\"code\"}]}],\"attrs\":{\"localId\":\"f59734f88196\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Approval
+ 
+blocker:\",\"marks\":[{\"type\":\"strong\"}]},{\"type\":\"text\",\"text\":\"
+ \"},{\"type\":\"text\",\"text\":\"Licensing/IP 
+compliance\",\"marks\":[{\"type\":\"code\"}]}],\"attrs\":{\"localId\":\"b39619173961\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Recommendation\",\"marks\":[{\"type\":\"strong\"}]},{\"type\":\"hardBreak\"},{\"type\":\"text\",\"text\":\"The
+ plugin package does not include a package-level license file. Add a 
+root 
+\"},{\"type\":\"text\",\"text\":\"LICENSE\",\"marks\":[{\"type\":\"code\"}]},{\"type\":\"text\",\"text\":\"
+ file so reviewers and users can verify the licensing terms for the 
+distributed 
+plugin.\"}],\"attrs\":{\"localId\":\"0875e5604724\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Documentation:\"}],\"attrs\":{\"localId\":\"f5db6ee1ad5b\"}},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"8c2b55d71e4e\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"inlineCard\",\"attrs\":{\"url\":\"https://moodle.atlassian.net/wiki/external/ODRhYjAyNTY4NDVmNGJlNjljN2ViMzkwYzdmYmIwMGI#Licensing\"}},{\"type\":\"text\",\"text\":\"
+ 
+\"}],\"attrs\":{\"localId\":\"dad5d7dba6fe\"}}]}],\"attrs\":{\"localId\":\"28f48623ee9f\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Code
+ 
+excerpts:\"}],\"attrs\":{\"localId\":\"a1e198445ab8\"}},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"d1d0c68f69d2\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"File:
+ 
+\"},{\"type\":\"text\",\"text\":\"LICENSE\",\"marks\":[{\"type\":\"code\"}]}],\"attrs\":{\"localId\":\"90d81cba5dbd\"}}]}],\"attrs\":{\"localId\":\"5d9bcd043f19\"}},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"text\",\"localId\":\"3ed3e4a5a131\"},\"content\":[{\"type\":\"text\",\"text\":\"Missing
+ package-level license file in the plugin 
+root.\"}]},{\"type\":\"orderedList\",\"attrs\":{\"order\":2,\"localId\":\"75a5159c2116\"},\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"311611e5062b\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Provide
+ an accessible public bug 
+tracker\"}],\"attrs\":{\"localId\":\"0c3b16e8c535\"}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Priority:\",\"marks\":[{\"type\":\"strong\"}]},{\"type\":\"text\",\"text\":\"
+ 
+\"},{\"type\":\"text\",\"text\":\"MEDIUM\",\"marks\":[{\"type\":\"code\"}]}],\"attrs\":{\"localId\":\"24a79e15f52a\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Recommendation\",\"marks\":[{\"type\":\"strong\"}]},{\"type\":\"hardBreak\"},{\"type\":\"text\",\"text\":\"The
+ submitted repository/tracker URL is not publicly accessible. Moodle 
+plugin maintainers are expected to provide a system where users can 
+report bugs, issues, and feature requests. Please provide an accessible 
+public bug tracker, for example by making the GitHub repository public 
+and enabling GitHub Issues, or by adding another public tracker URL to 
+the plugin 
+metadata.\"}],\"attrs\":{\"localId\":\"8116169d1a4c\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Documentation:\"}],\"attrs\":{\"localId\":\"d70b396af333\"}},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"efb00035aae9\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"inlineCard\",\"attrs\":{\"url\":\"https://moodledev.io/general/community/plugincontribution\"}},{\"type\":\"text\",\"text\":\"
+ 
+\"}],\"attrs\":{\"localId\":\"9339f2ed6b77\"}}]}],\"attrs\":{\"localId\":\"83610c610c5a\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Code
+ 
+excerpts:\"}],\"attrs\":{\"localId\":\"cff133ddd365\"}},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"2d7fa819acd2\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Repository
+ URL: 
+\"},{\"type\":\"text\",\"text\":\"<https://github.com/Smartlearn-edu/moodle_local_airubricgenerator\",\"marks\":[{\"type\":\"code\"}]},{\"type\":\"text\",\"text\":\">\"}],\"attrs\":{\"localId\":\"e045cd706e6e\"}}]}],\"attrs\":{\"localId\":\"8282e1e4cd88\"}},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"text\",\"localId\":\"eff63e10af5e\"},\"content\":[{\"type\":\"text\",\"text\":\"HTTP
+ status: 404 Not Found\\nGitHub API response: {\\\"message\\\":\\\"Not 
+Found\\\",\\\"documentation_url\\\":\\\"https://docs.github.com/rest/repos/repos#get-a-repository\\\",\\\"status\\\":\\\"404\\\"}\"}]},{\"type\":\"orderedList\",\"attrs\":{\"order\":3,\"localId\":\"33d726131515\"},\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"a3f30dde5a3a\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Validate
+ raw rubric and generated-description payloads before 
+saving\"}],\"attrs\":{\"localId\":\"b6a736f63bf5\"}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Priority:\",\"marks\":[{\"type\":\"strong\"}]},{\"type\":\"text\",\"text\":\"
+ 
+\"},{\"type\":\"text\",\"text\":\"HIGH\",\"marks\":[{\"type\":\"code\"}]}],\"attrs\":{\"localId\":\"c69ee4b4d3ef\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Approval
+ 
+blocker:\",\"marks\":[{\"type\":\"strong\"}]},{\"type\":\"text\",\"text\":\"
+ \"},{\"type\":\"text\",\"text\":\"Security 
+guidelines\",\"marks\":[{\"type\":\"code\"}]}],\"attrs\":{\"localId\":\"01b91de2a650\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Recommendation\",\"marks\":[{\"type\":\"strong\"}]},{\"type\":\"hardBreak\"},{\"type\":\"text\",\"text\":\"PARAM_RAW\",\"marks\":[{\"type\":\"code\"}]},{\"type\":\"text\",\"text\":\"
+ is reasonable for JSON payloads only when the decoded data is strictly 
+validated afterwards. Here 
+\"},{\"type\":\"text\",\"text\":\"rubricjson\",\"marks\":[{\"type\":\"code\"}]},{\"type\":\"text\",\"text\":\"
+ is stored in hidden form fields, posted back to 
+\"},{\"type\":\"text\",\"text\":\"generate.php\",\"marks\":[{\"type\":\"code\"}]},{\"type\":\"text\",\"text\":\",
+ decoded with 
+\"},{\"type\":\"text\",\"text\":\"json_decode()\",\"marks\":[{\"type\":\"code\"}]},{\"type\":\"text\",\"text\":\",
+ and only checked with 
+\"},{\"type\":\"text\",\"text\":\"is_array()\",\"marks\":[{\"type\":\"code\"}]},{\"type\":\"text\",\"text\":\"
+ before creating grading definitions, criteria, and levels. Add schema 
+validation before saving: require a criterion-name string, require each 
+criterion value to be a levels array, require each level to contain a 
+clean text definition and numeric score, cast scores to the expected 
+type, and reject malformed or unexpected keys. The generated assignment 
+description path should also clean or validate allowed HTML before 
+assigning it directly to 
+\"},{\"type\":\"text\",\"text\":\"assign->intro\",\"marks\":[{\"type\":\"code\"}]},{\"type\":\"text\",\"text\":\".\"}],\"attrs\":{\"localId\":\"e5443ac76a00\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Documentation:\"}],\"attrs\":{\"localId\":\"f623ec377bb9\"}},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"46c16cc4f173\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"inlineCard\",\"attrs\":{\"url\":\"https://moodledev.io/general/development/policies/security#dont-trust-any-input-from-users\"}},{\"type\":\"text\",\"text\":\"
+ 
+\"}],\"attrs\":{\"localId\":\"7a2d28e17e09\"}}]},{\"type\":\"listItem\",\"attrs\":{\"localId\":\"27ec9dd87577\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"inlineCard\",\"attrs\":{\"url\":\"https://moodledev.io/general/development/policies/security#session-security\"}},{\"type\":\"text\",\"text\":\"
+ 
+\"}],\"attrs\":{\"localId\":\"a3e28287d87f\"}}]}],\"attrs\":{\"localId\":\"bb1b099d38e0\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Code
+ 
+excerpts:\"}],\"attrs\":{\"localId\":\"9518bbff690f\"}},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"611579c68c7c\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"File:
+ 
+\"},{\"type\":\"text\",\"text\":\"generate.php\",\"marks\":[{\"type\":\"code\"}]}],\"attrs\":{\"localId\":\"55351ed8ceb0\"}}]}],\"attrs\":{\"localId\":\"a3e6ceb7f198\"}},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"text\",\"localId\":\"e27d834ad32f\"},\"content\":[{\"type\":\"text\",\"text\":\"718:
+ // Handle different actions based on submitted data.\\n719: $action = 
+optional_param('action', '', PARAM_ALPHA);\\n720: $rubricjson = 
+optional_param('rubricjson', '', PARAM_RAW);\\n...\\n737: // Handle 
+\\\"Save to Moodle\\\" action.\\n738: if ($action === 'save' && 
+!empty($rubricjson)) {\\n739:     require_sesskey();\\n741:     $rubric =
+ json_decode($rubricjson, true);\\n742:     if ($rubric && 
+is_array($rubric)) 
+{\"}]},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"0677aec73ed5\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"File:
+ 
+\"},{\"type\":\"text\",\"text\":\"generate.php\",\"marks\":[{\"type\":\"code\"}]}],\"attrs\":{\"localId\":\"29845ee505ef\"}}]}],\"attrs\":{\"localId\":\"f40d508b65d9\"}},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"text\",\"localId\":\"ec83cfa9c444\"},\"content\":[{\"type\":\"text\",\"text\":\"770:
+         // Create criteria and levels from rubric.\\n771:         
+$criteriaorder = 0;\\n772:         foreach ($rubric as $criteriontext 
+=> $levels) {\\n773:             $criterion = new stdClass();\\n774: 
+            $criterion->definitionid = $definitionid;\\n775:         
+    $criterion->description = $criteriontext;\\n776:             
+$criterion->descriptionformat = FORMAT_HTML;\\n777:             
+$criterion->sortorder = $criteriaorder++;\\n778:             
+$criterionid = $DB->insert_record('gradingform_rubric_criteria', 
+$criterion);\\n...\\n781:             foreach ($levels as $level) 
+{\\n782:                 $levelobj = new stdClass();\\n783:             
+    $levelobj->criterionid = $criterionid;\\n784:                 
+$levelobj->definition = $level['definition'];\\n785:                 
+$levelobj->definitionformat = FORMAT_HTML;\\n786:                 
+$levelobj->score = $level['score'];\\n787:                 
+$levelobj->sortorder = $levelsorder++;\\n788:                 
+$DB->insert_record('gradingform_rubric_levels', 
+$levelobj);\"}]},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"4e8175e5c7a2\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"File:
+ 
+\"},{\"type\":\"text\",\"text\":\"descriptiongenerate.php\",\"marks\":[{\"type\":\"code\"}]}],\"attrs\":{\"localId\":\"e70b04e532e5\"}}]}],\"attrs\":{\"localId\":\"dceb85720ed3\"}},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"text\",\"localId\":\"b16e77ca1bc4\"},\"content\":[{\"type\":\"text\",\"text\":\"106:
+ // Handle actions.\\n107: $action = optional_param('action', '', 
+PARAM_ALPHA);\\n108: $generateddesc = optional_param('generateddesc', 
+'', PARAM_RAW);\\n...\\n117: // Handle \\\"Apply to Assignment\\\" 
+action.\\n118: if ($action === 'apply' && 
+!empty($generateddesc)) {\\n119:     require_sesskey();\\n121:     // 
+Update the assignment's intro field.\\n122:     $assign->intro = 
+$generateddesc;\\n123:     $assign->introformat = 
+FORMAT_HTML;\"}]},{\"type\":\"orderedList\",\"attrs\":{\"order\":4,\"localId\":\"d542d869a6a4\"},\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"c45912d529a8\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Move
+ hard-coded UI text to language 
+strings\"}],\"attrs\":{\"localId\":\"565a67e6309e\"}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Priority:\",\"marks\":[{\"type\":\"strong\"}]},{\"type\":\"text\",\"text\":\"
+ 
+\"},{\"type\":\"text\",\"text\":\"MEDIUM\",\"marks\":[{\"type\":\"code\"}]}],\"attrs\":{\"localId\":\"bbc5b361cba0\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Recommendation\",\"marks\":[{\"type\":\"strong\"}]},{\"type\":\"hardBreak\"},{\"type\":\"text\",\"text\":\"Some
+ user-facing UI text is hard-coded in source files instead of being 
+loaded from the plugin language pack. Move these strings to 
+\"},{\"type\":\"text\",\"text\":\"lang/en/local_rubricgenerator.php\",\"marks\":[{\"type\":\"code\"}]},{\"type\":\"text\",\"text\":\"
+ and use Moodle string APIs, such as 
+\"},{\"type\":\"text\",\"text\":\"get_string()\",\"marks\":[{\"type\":\"code\"}]},{\"type\":\"text\",\"text\":\"
+ in PHP and Moodle JavaScript string loading for AMD modules, so the UI 
+can be translated. Configurable AI prompt defaults can remain 
+configuration data; the issue here is the visible UI 
+text.\"}],\"attrs\":{\"localId\":\"329d9d5512f0\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Documentation:\"}],\"attrs\":{\"localId\":\"bf86d6559c5c\"}},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"f289d84e7e4b\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"inlineCard\",\"attrs\":{\"url\":\"https://moodle.atlassian.net/wiki/external/ODRhYjAyNTY4NDVmNGJlNjljN2ViMzkwYzdmYmIwMGI#Strings\"}},{\"type\":\"text\",\"text\":\"
+ 
+\"}],\"attrs\":{\"localId\":\"84f3b6be5440\"}}]}],\"attrs\":{\"localId\":\"492608f97961\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Code
+ 
+excerpts:\"}],\"attrs\":{\"localId\":\"61404b7be441\"}},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"f4f128bdd373\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"File:
+ 
+\"},{\"type\":\"text\",\"text\":\"amd/src/prepilot.js\",\"marks\":[{\"type\":\"code\"}]}],\"attrs\":{\"localId\":\"a674932a849a\"}}]}],\"attrs\":{\"localId\":\"e38798b7139c\"}},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"text\",\"localId\":\"b8733fe3e21a\"},\"content\":[{\"type\":\"text\",\"text\":\"24:
+                     // Show processing indicator\\n25:                 
+    const originalPlaceholder = textArea.placeholder;\\n26:             
+        textArea.placeholder = \\\"Extracting text from file... please 
+wait...\\\";\\n27:                     textArea.value = \\\"\\\"; // 
+Clear current value\\n...\\n52:                     } catch (error) 
+{\\n53:                         console.error(\\\"Error extraction 
+text:\\\", error);\\n54:                         textArea.value = 
+\\\"Error extracting text from file. Please copy and paste the text 
+manually.\\\";\"}]},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"60ffbbd9d901\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"File:
+ 
+\"},{\"type\":\"text\",\"text\":\"generate.php\",\"marks\":[{\"type\":\"code\"}]}],\"attrs\":{\"localId\":\"7eddefcecd22\"}}]}],\"attrs\":{\"localId\":\"5e4718b53bc4\"}},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"text\",\"localId\":\"f8ae391b1a2a\"},\"content\":[{\"type\":\"text\",\"text\":\"1174:
+     // Refinement text area.\\n1175:     echo 
+html_writer::tag('textarea', '', [\\n1176:         'name' => 
+'refinerequest',\\n1177:         'rows' => 3,\\n1178:         'style'
+ => 'width: 100%; padding: 10px; border: 1px solid #ccc; 
+border-radius: 4px; margin-bottom: 15px;',\\n1179:         'placeholder'
+ => 'E.g., \\\"Make the grammar criterion worth only 10 points\\\" or
+ \\\"Add a new criterion for Creativity\\\"',\\n1180:     
+]);\"}]},{\"type\":\"orderedList\",\"attrs\":{\"order\":5,\"localId\":\"4f1aee7168fd\"},\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"a9bf4a0c7bfe\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Course
+ content extraction runs database queries inside section and activity 
+loops\"}],\"attrs\":{\"localId\":\"9f581cea4304\"}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Priority:\",\"marks\":[{\"type\":\"strong\"}]},{\"type\":\"text\",\"text\":\"
+ 
+\"},{\"type\":\"text\",\"text\":\"MEDIUM\",\"marks\":[{\"type\":\"code\"}]}],\"attrs\":{\"localId\":\"dade9339441c\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Recommendation\",\"marks\":[{\"type\":\"strong\"}]},{\"type\":\"hardBreak\"},{\"type\":\"text\",\"text\":\"The
+ description generator builds course context by looping over course 
+sections and visible activities, then querying 
+\"},{\"type\":\"text\",\"text\":\"course_sections\",\"marks\":[{\"type\":\"code\"}]},{\"type\":\"text\",\"text\":\"
+ once per section and each activity module table once per activity. On 
+larger courses this becomes an N+1 query pattern before each AI 
+generation request. Use data already available from 
+\"},{\"type\":\"text\",\"text\":\"get_fast_modinfo()\",\"marks\":[{\"type\":\"code\"}]},{\"type\":\"text\",\"text\":\"
+ where possible and preload section/module records in 
+bulk.\"}],\"attrs\":{\"localId\":\"d73e1d4c6290\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Documentation:\"}],\"attrs\":{\"localId\":\"9a8c4a57b74c\"}},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"e8d7c088e81c\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"inlineCard\",\"attrs\":{\"url\":\"https://moodledev.io/docs/4.5/apis/core/dml#performance\"}},{\"type\":\"text\",\"text\":\"
+ 
+\"}],\"attrs\":{\"localId\":\"5c60fe6e06df\"}}]}],\"attrs\":{\"localId\":\"e627a89047b6\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Code
+ 
+excerpts:\"}],\"attrs\":{\"localId\":\"25148b9f20f8\"}},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"ec049296206c\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"File:
+ 
+\"},{\"type\":\"text\",\"text\":\"descriptiongenerate.php\",\"marks\":[{\"type\":\"code\"}]}],\"attrs\":{\"localId\":\"3182116b4eb2\"}}]}],\"attrs\":{\"localId\":\"a891ac4a7781\"}},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"text\",\"localId\":\"67f3d7958a66\"},\"content\":[{\"type\":\"text\",\"text\":\"224:
+ function local_rubricgenerator_get_course_sections($courseid) {\\n225: 
+    global $DB;\\n...\\n230:     foreach 
+($modinfo->get_section_info_all() as $sectioninfo) {\\n...\\n239:    
+     // Get section summary/description.\\n240:         $sectionsummary =
+ '';\\n241:         $sectionrecord = 
+$DB->get_record('course_sections', ['course' => $courseid, 
+'section' => 
+$sectionnum]);\"}]},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"36bf52bdbdeb\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"File:
+ 
+\"},{\"type\":\"text\",\"text\":\"descriptiongenerate.php\",\"marks\":[{\"type\":\"code\"}]}],\"attrs\":{\"localId\":\"8767e8aeb58d\"}}]}],\"attrs\":{\"localId\":\"1e1ddf8b2fb5\"}},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"text\",\"localId\":\"598b4ad1078f\"},\"content\":[{\"type\":\"text\",\"text\":\"246:
+         // Get activities in this section.\\n247:         $activities =
+ [];\\n248:         if (isset($modinfo->sections[$sectionnum])) 
+{\\n249:             foreach ($modinfo->sections[$sectionnum] as 
+$cmid) {\\n250:                 $cm = 
+$modinfo->cms[$cmid];\\n...\\n253:                     // Try to get 
+activity description from the module table.\\n254:                     
+$modtable = $cm->modname;\\n255:                     $modrecord = 
+null;\\n256:                     try {\\n257:                         
+$modrecord = $DB->get_record($modtable, ['id' => 
+$cm->instance], 'intro, introformat', 
+IGNORE_MISSING);\"}]},{\"type\":\"orderedList\",\"attrs\":{\"order\":6,\"localId\":\"c416a4665fc7\"},\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"317734594280\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Missing
+ File Boilerplate 
+Headers\"}],\"attrs\":{\"localId\":\"a45028f9d956\"}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Priority:\",\"marks\":[{\"type\":\"strong\"}]},{\"type\":\"text\",\"text\":\"
+ 
+\"},{\"type\":\"text\",\"text\":\"MEDIUM\",\"marks\":[{\"type\":\"code\"}]}],\"attrs\":{\"localId\":\"e70c24f9a78b\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Recommendation\",\"marks\":[{\"type\":\"strong\"}]},{\"type\":\"hardBreak\"},{\"type\":\"text\",\"text\":\"The
+ AMD source file has a documentation block but is missing the standard 
+Moodle file boilerplate banner. Add the full Moodle boilerplate header 
+before the file documentation 
+block.\"}],\"attrs\":{\"localId\":\"f8a21372c2b1\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Documentation:\"}],\"attrs\":{\"localId\":\"5a75a97727f1\"}},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"5ef81a8ab8f8\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"inlineCard\",\"attrs\":{\"url\":\"https://moodle.atlassian.net/wiki/external/ODRhYjAyNTY4NDVmNGJlNjljN2ViMzkwYzdmYmIwMGI#Boilerplate\"}},{\"type\":\"text\",\"text\":\"
+ 
+\"}],\"attrs\":{\"localId\":\"a4dbe7475591\"}}]}],\"attrs\":{\"localId\":\"c839512c3e6c\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Code
+ 
+excerpts:\"}],\"attrs\":{\"localId\":\"1d35917e6a08\"}},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"bbda77061d06\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"File:
+ 
+\"},{\"type\":\"text\",\"text\":\"amd/src/prepilot.js\",\"marks\":[{\"type\":\"code\"}]}],\"attrs\":{\"localId\":\"e881c33fbd06\"}}]}],\"attrs\":{\"localId\":\"8ad16701d993\"}},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"text\",\"localId\":\"57f814cc7114\"},\"content\":[{\"type\":\"text\",\"text\":\"1:
+ /**\\n2:  * Pre-pilot test module for AI Rubric Generator.\\n3:  *\\n4:
+  * @module     local_rubricgenerator/prepilot\\n5:  * @copyright  2026 
+Mohammad Nabil <mohammad@smartlearn.education>\\n6:  * @license   
+ https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later\\n7:  
+*/\\n\\nMissing required marker: This file is part of Moodle 
+banner\"}]},{\"type\":\"orderedList\",\"attrs\":{\"order\":7,\"localId\":\"8ad467761474\"},\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"3e03ac9c3562\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Missing
+ language string 
+definitions\"}],\"attrs\":{\"localId\":\"59e10352942c\"}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Recommendation\",\"marks\":[{\"type\":\"strong\"}]},{\"type\":\"hardBreak\"},{\"type\":\"text\",\"text\":\"Missing
+ language string definitions were detected. Please define missing 
+strings in the plugin language 
+file(s).\"}],\"attrs\":{\"localId\":\"bef0c8c2363b\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Code
+ 
+excerpts:\"}],\"attrs\":{\"localId\":\"ae7dfbc96ee2\"}},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"attrs\":{\"localId\":\"335e5ead39bc\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"File:
+ 
+\"},{\"type\":\"text\",\"text\":\"moodle_local_airubricgenerator/export.php\",\"marks\":[{\"type\":\"code\"}]}],\"attrs\":{\"localId\":\"eaaaff8a0a7b\"}}]}],\"attrs\":{\"localId\":\"8ef84519333f\"}},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"text\",\"localId\":\"c171607cb406\"},\"content\":[{\"type\":\"text\",\"text\":\"Missing
+ required string (string_key: invalidrubricdata, component: 
+local_rubricgenerator, file: moodle_local_airubricgenerator/export.php, 
+line: 39, context: 
+moodle_exception)\"}]}]}","invisibleToReporter":false,"outsiderComment":false,"canAddAuthorAsParticipant":false},{"type":"status-update","activityText":"Changes
+ needed","date":"2026-07-01T23:02:16+0000","friendlyDate":"Today 7:02 
+AM","status":"Changes 
+needed"}],"requestIcon":10478,"iconUrl":"https://moodle.atlassian.net/rest/servicedeskapi/requesttype/icon/type/SD_REQTYPE/id/10478","canBrowse":true,"canAttach":true,"canExport":true,"categoryKey":"indeterminate","creatorAccountId":"712020:fa1e0a70-3001-4af5-b00f-acbc607419c3","formKey":""},"canCreateAttachments":true,"canCreateIssues":true,"canAddComment":true,"canViewIssueInJIRA":false,"canAddParticipants":false,"canRemoveParticipants":true,"canSearchParticipants":false,"canSignupParticipants":false,"canSubmitWithEmailAddress":false,"canShareRequest":false,"topPanels":[],"detailsPanels":[],"optionPanels":[],"actionSections":[{"params":{"styleClass":"customer-request-actions"},"key":"custom-customer-request-actions","label":"","items":[]}],"issueLinkUrl":"https://moodle.atlassian.net/browse/MMRT-105","requestDetailsBaseUrl":"/servicedesk/customer/portal/133/MMRT-105","customerInvited":false,"subscribeAction":"unsubscribe","approvalStatus":[],"workflowTransitions":[],"readFileMediaCredentials":{"clientId":"f20c3bc9-2f21-4a2a-9623-4fc44e1da2f4","endpointUrl":"https://api.media.atlassian.com","tokenLifespanInSeconds":3600,"tokensWithFiles":[]},"hasProformaForm":false,"isProformaHarmonisationEnabled":false},"portalWebFragments":{"headerPanels":[],"subheaderPanels":[],"footerPanels":[],"pagePanels":{"detailsPanels":[],"legacyDetailsPanels":[]}}}
+{"headless":false,"wacLink":"https://www.atlassian.com/software/jira/service-desk/powered-by?utm_medium=jira-in-product&utm_source=jira_service_desk_portal_footer&utm_content=moodle","serviceDeskVersion":"3.3.0-OD","contextPath":"","xsrfToken":"59bd653d7db66e3bb66e2f069a5655c51d832635_lin","baseUrl":"https://moodle.atlassian.net/servicedesk/customer","relativeBaseUrl":"/servicedesk/customer","jiraDisplayUrl":"https://moodle.atlassian.net","onDemand":true,"mediaApiExternalUrl":"https://api.media.atlassian.com","mediaApiAppClientId":"f20c3bc9-2f21-4a2a-9623-4fc44e1da2f4","fabricEmojiUrl":"/gateway/api","helpCenterType":"BASIC","traceId":"2321b37619db47d382ac75f0d4114e04","siteDefaultLanguageTag":"en-GB","featuredValues":{"multiHelpCenterEnabled":false,"hcAIAnswersEnabled":false,"jsmAiConfigEnabled":true,"helpCenterCustomizationEnabled":false},"helpCenterHomePageSlug":"portals","customerAccountAvailabilty":"JSM_AND_JCS","baseUrlCSM":"https://moodle.atlassian.net","edition":"standard","anonymousEnabled":false,"requestIntroEnabled":true}
