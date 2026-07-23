@@ -451,34 +451,44 @@ function local_rubricgenerator_generate_description_with_ai($contextid, $prompt)
     global $USER;
 
     try {
-        // Check if the AI subsystem classes exist (Moodle 4.5+).
-        if (!class_exists('\\core_ai\\manager')) {
-            debugging('Moodle Core AI subsystem not available. Requires Moodle 4.5+.', DEBUG_DEVELOPER);
-            return null;
+        if (class_exists('\\local_aihub\\ai') && method_exists('\\local_aihub\\ai', 'generate_text')) {
+            $aihub_result = \local_aihub\ai::generate_text('', $prompt, false, 'local_rubricgenerator', 'Generate Description');
+            if (empty($aihub_result['success'])) {
+                $error = $aihub_result['message'] ?? 'Unknown error';
+                debugging("AI Hub generation failed: {$error}", DEBUG_DEVELOPER);
+                return null;
+            }
+            $responsetext = $aihub_result['data'] ?? '';
+        } else {
+            // Check if the AI subsystem classes exist (Moodle 4.5+).
+            if (!class_exists('\\core_ai\\manager')) {
+                debugging('Moodle Core AI subsystem not available. Requires Moodle 4.5+.', DEBUG_DEVELOPER);
+                return null;
+            }
+
+            // Create the generate_text action.
+            $action = new \core_ai\aiactions\generate_text(
+                contextid: $contextid,
+                userid: $USER->id,
+                prompttext: $prompt
+            );
+
+            // Get the AI manager via dependency injection and process the action.
+            $manager = \core\di::get(\core_ai\manager::class);
+            $response = $manager->process_action($action);
+
+            // Check if the response was successful.
+            if (!$response->get_success()) {
+                $errorcode = $response->get_errorcode();
+                $errormessage = $response->get_errormessage();
+                debugging("AI generation failed: [{$errorcode}] {$errormessage}", DEBUG_DEVELOPER);
+                return null;
+            }
+
+            // Get the response data.
+            $responsedata = $response->get_response_data();
+            $responsetext = $responsedata['generatedcontent'] ?? '';
         }
-
-        // Create the generate_text action.
-        $action = new \core_ai\aiactions\generate_text(
-            contextid: $contextid,
-            userid: $USER->id,
-            prompttext: $prompt
-        );
-
-        // Get the AI manager via dependency injection and process the action.
-        $manager = \core\di::get(\core_ai\manager::class);
-        $response = $manager->process_action($action);
-
-        // Check if the response was successful.
-        if (!$response->get_success()) {
-            $errorcode = $response->get_errorcode();
-            $errormessage = $response->get_errormessage();
-            debugging("AI generation failed: [{$errorcode}] {$errormessage}", DEBUG_DEVELOPER);
-            return null;
-        }
-
-        // Get the response data.
-        $responsedata = $response->get_response_data();
-        $responsetext = $responsedata['generatedcontent'] ?? '';
 
         if (empty($responsetext)) {
             debugging('AI returned empty response.', DEBUG_DEVELOPER);

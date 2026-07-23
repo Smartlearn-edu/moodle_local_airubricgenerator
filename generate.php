@@ -333,34 +333,44 @@ function local_rubricgenerator_generate_with_ai($contextid, $prompt) {
     global $USER;
 
     try {
-        // Check if the AI subsystem classes exist (Moodle 4.5+).
-        if (!class_exists('\\core_ai\\manager')) {
-            debugging('Moodle Core AI subsystem not available. Requires Moodle 4.5+.', DEBUG_DEVELOPER);
-            return null;
+        if (class_exists('\\local_aihub\\ai') && method_exists('\\local_aihub\\ai', 'generate_text')) {
+            $aihub_result = \local_aihub\ai::generate_text('', $prompt, true, 'local_rubricgenerator', 'Generate Rubric');
+            if (empty($aihub_result['success'])) {
+                $error = $aihub_result['message'] ?? 'Unknown error';
+                debugging("AI Hub generation failed: {$error}", DEBUG_DEVELOPER);
+                return null;
+            }
+            $generatedtext = $aihub_result['data'] ?? '';
+        } else {
+            // Check if the AI subsystem classes exist (Moodle 4.5+).
+            if (!class_exists('\\core_ai\\manager')) {
+                debugging('Moodle Core AI subsystem not available. Requires Moodle 4.5+.', DEBUG_DEVELOPER);
+                return null;
+            }
+
+            // Create the generate_text action.
+            $action = new \core_ai\aiactions\generate_text(
+                contextid: $contextid,
+                userid: $USER->id,
+                prompttext: $prompt
+            );
+
+            // Get the AI manager and process the action.
+            $manager = \core\di::get(\core_ai\manager::class);
+            $response = $manager->process_action($action);
+
+            // Check if the response was successful.
+            if (!$response->get_success()) {
+                $errorcode = $response->get_errorcode();
+                $errormessage = $response->get_errormessage();
+                debugging("AI generation failed: [{$errorcode}] {$errormessage}", DEBUG_DEVELOPER);
+                return null;
+            }
+
+            // Get the response data.
+            $responsedata = $response->get_response_data();
+            $generatedtext = $responsedata['generatedcontent'] ?? '';
         }
-
-        // Create the generate_text action.
-        $action = new \core_ai\aiactions\generate_text(
-            contextid: $contextid,
-            userid: $USER->id,
-            prompttext: $prompt
-        );
-
-        // Get the AI manager and process the action.
-        $manager = \core\di::get(\core_ai\manager::class);
-        $response = $manager->process_action($action);
-
-        // Check if the response was successful.
-        if (!$response->get_success()) {
-            $errorcode = $response->get_errorcode();
-            $errormessage = $response->get_errormessage();
-            debugging("AI generation failed: [{$errorcode}] {$errormessage}", DEBUG_DEVELOPER);
-            return null;
-        }
-
-        // Get the response data.
-        $responsedata = $response->get_response_data();
-        $generatedtext = $responsedata['generatedcontent'] ?? '';
 
         if (empty($generatedtext)) {
             debugging('AI returned empty response.', DEBUG_DEVELOPER);
@@ -505,34 +515,44 @@ function local_rubricgenerator_prepilot_grade_with_ai($contextid, $prompt) {
     global $USER;
 
     try {
-        // Check if the AI subsystem classes exist (Moodle 4.5+).
-        if (!class_exists('\\core_ai\\manager')) {
-            debugging('Moodle Core AI subsystem not available. Requires Moodle 4.5+.', DEBUG_DEVELOPER);
-            return null;
+        if (class_exists('\\local_aihub\\ai') && method_exists('\\local_aihub\\ai', 'generate_text')) {
+            $aihub_result = \local_aihub\ai::generate_text('', $prompt, true, 'local_rubricgenerator', 'Prepilot Grading');
+            if (empty($aihub_result['success'])) {
+                $error = $aihub_result['message'] ?? 'Unknown error';
+                debugging("AI Hub grading failed: {$error}", DEBUG_DEVELOPER);
+                return null;
+            }
+            $generatedtext = $aihub_result['data'] ?? '';
+        } else {
+            // Check if the AI subsystem classes exist (Moodle 4.5+).
+            if (!class_exists('\\core_ai\\manager')) {
+                debugging('Moodle Core AI subsystem not available. Requires Moodle 4.5+.', DEBUG_DEVELOPER);
+                return null;
+            }
+
+            // Create the generate_text action.
+            $action = new \core_ai\aiactions\generate_text(
+                contextid: $contextid,
+                userid: $USER->id,
+                prompttext: $prompt
+            );
+
+            // Get the AI manager and process the action.
+            $manager = \core\di::get(\core_ai\manager::class);
+            $response = $manager->process_action($action);
+
+            // Check if the response was successful.
+            if (!$response->get_success()) {
+                $errorcode = $response->get_errorcode();
+                $errormessage = $response->get_errormessage();
+                debugging("AI grading failed: [{$errorcode}] {$errormessage}", DEBUG_DEVELOPER);
+                return null;
+            }
+
+            // Get the response data.
+            $responsedata = $response->get_response_data();
+            $generatedtext = $responsedata['generatedcontent'] ?? '';
         }
-
-        // Create the generate_text action.
-        $action = new \core_ai\aiactions\generate_text(
-            contextid: $contextid,
-            userid: $USER->id,
-            prompttext: $prompt
-        );
-
-        // Get the AI manager and process the action.
-        $manager = \core\di::get(\core_ai\manager::class);
-        $response = $manager->process_action($action);
-
-        // Check if the response was successful.
-        if (!$response->get_success()) {
-            $errorcode = $response->get_errorcode();
-            $errormessage = $response->get_errormessage();
-            debugging("AI grading failed: [{$errorcode}] {$errormessage}", DEBUG_DEVELOPER);
-            return null;
-        }
-
-        // Get the response data.
-        $responsedata = $response->get_response_data();
-        $generatedtext = $responsedata['generatedcontent'] ?? '';
 
         if (empty($generatedtext)) {
             debugging('AI returned empty grading response.', DEBUG_DEVELOPER);
@@ -977,7 +997,7 @@ Generate the refined rubric now:";
  * @param string $returnurl The return URL.
  */
 function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $returnurl) {
-    global $OUTPUT;
+    global $OUTPUT, $PAGE;
 
     // Header.
     echo html_writer::tag('h3', get_string('rubricpreview', 'local_rubricgenerator'));
