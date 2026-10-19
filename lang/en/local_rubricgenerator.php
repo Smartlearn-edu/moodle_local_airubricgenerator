@@ -63,6 +63,8 @@ $string['errorrubricexists'] = 'A rubric is already defined for this activity. Y
 $string['rubricalreadydefined'] = 'A rubric is already defined for this activity. Generating a new one is not allowed.';
 $string['generatedrubricname'] = 'AI Generated Rubric ({$a})';
 $string['errorgeneration'] = 'An error occurred while generating the rubric.';
+$string['errorsavingrubric'] = 'Failed to save rubric through Moodle grading manager';
+$string['linkedcompetencies'] = 'Linked Competencies';
 
 // Capability.
 $string['rubricgenerator:generate'] = 'Generate rubrics using AI';
@@ -167,6 +169,31 @@ $string['notdemonstrated'] = 'Not demonstrated / Unsatisfactory';
 $string['levelscorelabel'] = 'Score: {$a}';
 $string['detectedformat_info'] = 'Detected CSV format: {$a}';
 $string['orseparator'] = 'OR';
+
+// ============================================================================
+// Rubric Audit & Quality Review Strings.
+// ============================================================================
+$string['tab_audit'] = 'Audit Existing Rubric';
+$string['auditheading'] = 'Rubric Quality Audit & Pedagogical Diagnostics';
+$string['auditdesc'] = 'Analyze your existing grading rubric with AI to detect vague or subjective wording, overlapping criteria, level progression gaps, and unassessed institutional competencies.';
+$string['currentactive_rubric'] = 'Currently Active Assignment Rubric';
+$string['runaudit_btn'] = 'Run AI Quality Audit';
+$string['auditing'] = 'Performing pedagogical quality audit...';
+$string['quality_score'] = 'Quality Score';
+$string['findings_heading'] = 'Diagnostic Findings & Pedagogical Insights';
+$string['nofindings'] = 'No major pedagogical issues detected! Your rubric criteria are distinct, progressive, and well-aligned.';
+$string['apply_improvements'] = 'Review & Apply Improved Rubric';
+$string['keep_current'] = 'Keep Current Rubric As-Is';
+$string['finding_vague'] = 'Vague / Subjective Language';
+$string['finding_overlap'] = 'Overlapping Criteria';
+$string['finding_progression'] = 'Level Progression Gap';
+$string['finding_alignment'] = 'Competency / Requirement Mismatch';
+$string['finding_weight'] = 'Score Weighting Issue';
+$string['severity_warning'] = 'Needs Improvement';
+$string['severity_info'] = 'Pedagogical Suggestion';
+$string['recommendation'] = 'Actionable Recommendation';
+$string['criteria_count_label'] = '{$a} criteria defined';
+$string['audit_error'] = 'An error occurred while auditing the rubric. Please try again.';
 
 // ============================================================================
 // Description Generator Strings.

@@ -66,25 +66,9 @@ $alreadyexists = $DB->record_exists('grading_definitions', [
 
 $returnurl = new moodle_url('/mod/' . $cm->modname . '/view.php', ['id' => $cm->id]);
 
-if ($alreadyexists) {
-    $message = get_string('rubricalreadydefined', 'local_rubricgenerator');
-
-    if ($debug) {
-        echo $OUTPUT->header();
-        echo $OUTPUT->notification($message, 'notifyproblem');
-        echo html_writer::start_div('debug');
-        echo html_writer::tag('p', "cmid: {$cmid}");
-        echo html_writer::tag('p', "contextid: {$context->id}");
-        echo html_writer::tag('p', "component: {$component}");
-        echo html_writer::tag('p', "area: {$area}");
-        echo html_writer::tag('p', "gradingarea id: {$gradingarea->id}");
-        echo html_writer::end_div();
-        echo $OUTPUT->continue_button($returnurl);
-        echo $OUTPUT->footer();
-        exit;
-    } else {
-        redirect($returnurl, $message, 5);
-    }
+if ($alreadyexists && empty($mode)) {
+    // If a rubric already exists and no specific mode was chosen, route to Audit mode.
+    $mode = 'audit';
 }
 
 // Redirect to the generate page.
