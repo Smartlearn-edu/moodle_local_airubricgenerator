@@ -266,3 +266,39 @@ $string['descgen_regenerate'] = 'Generate Again';
 $string['descgen_result_heading'] = 'Generated Description';
 $string['descgen_applied_success'] = 'Description successfully applied to assignment! Redirecting...';
 $string['descgen_error'] = 'An error occurred while generating the description. Please try again.';
+
+// ============================================================================
+// Marking Guide & Dual Method Strings (Milestone 3).
+// ============================================================================
+$string['gradingmethod'] = 'Grading Method';
+$string['gradingmethod_help'] = 'Choose whether to generate an advanced Rubric (matrix of criteria with progressive levels and fixed points) or a Marking Guide (criteria with maximum scores and qualitative guidance for markers).';
+$string['method_rubric'] = 'Rubric (Criteria Matrix with Performance Levels)';
+$string['method_guide'] = 'Marking Guide (Criteria with Max Score & Marker Guidance)';
+$string['generatedguidename'] = 'AI Generated Marking Guide ({$a})';
+$string['marker_guidance'] = 'Guidance for Markers / Examiners';
+$string['student_description'] = 'Description for Students';
+$string['maxscore'] = 'Max Score';
+$string['guidepreview'] = 'Marking Guide Preview';
+$string['guidepreview_desc'] = 'Review the generated marking guide below. You can refine the criteria with AI, run a pre-pilot test, or save directly to Moodle.';
+$string['downloadtemplate_guide'] = 'Download Template C (Marking Guide CSV)';
+$string['formatguide'] = 'Option C: Marking Guide (Max Score & Marker Guidance)';
+$string['guideimportsuccess'] = 'Marking Guide imported successfully! Loaded {$a->criteria} criteria totaling {$a->points} points.';
+$string['save_guide_to_moodle'] = 'Save Marking Guide to Moodle';
+$string['save_rubric_to_moodle'] = 'Save Rubric to Moodle';
+$string['tab_audit_guide'] = 'Audit Existing Marking Guide';
+$string['currentactive_guide'] = 'Currently Active Assignment Marking Guide';
+
+// ============================================================================
+// Granular Diff & Merge Strings (Milestone 4).
+// ============================================================================
+$string['apply_selected'] = 'Apply Selected Improvements';
+$string['select_all'] = 'Select All';
+$string['deselect_all'] = 'Deselect All';
+$string['diff_current'] = 'Current in Moodle';
+$string['diff_proposed'] = 'Proposed AI Improvement';
+$string['diff_unchanged'] = 'Unchanged';
+$string['diff_modified'] = 'Enhanced / Modified';
+$string['diff_added'] = 'New Criterion';
+$string['nothingselected'] = 'No criteria were selected to apply.';
+$string['applied_selected_success'] = 'Selected criteria successfully updated in Moodle!';
+

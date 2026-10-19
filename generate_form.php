@@ -37,6 +37,21 @@ class generate_form extends moodleform
     public function definition() {
         $mform = $this->_form;
 
+        // Grading Method (Rubric vs Marking Guide).
+        $methodoptions = [
+            'rubric' => get_string('method_rubric', 'local_rubricgenerator'),
+            'guide' => get_string('method_guide', 'local_rubricgenerator'),
+        ];
+        $mform->addElement(
+            'select',
+            'method',
+            get_string('gradingmethod', 'local_rubricgenerator'),
+            $methodoptions
+        );
+        $defaultmethod = $this->_customdata['defaultmethod'] ?? 'rubric';
+        $mform->setDefault('method', $defaultmethod);
+        $mform->addHelpButton('method', 'gradingmethod', 'local_rubricgenerator');
+
         // Number of criteria options.
         $criteriaoptions = [
             0 => get_string('letaidecide', 'local_rubricgenerator'),
@@ -78,6 +93,7 @@ class generate_form extends moodleform
         );
         $mform->setDefault('numlevels', 0);
         $mform->addHelpButton('numlevels', 'numlevels', 'local_rubricgenerator');
+        $mform->hideIf('numlevels', 'method', 'eq', 'guide');
 
         // Additional context text area.
         $mform->addElement(

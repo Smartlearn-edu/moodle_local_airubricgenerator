@@ -82,6 +82,8 @@ class csv_parser {
 
         if ($detectedformat === 'explicit') {
             return self::parse_explicit($headers, $datarows);
+        } else if ($detectedformat === 'guide') {
+            return self::parse_guide($headers, $datarows);
         } else {
             return self::parse_weighted($headers, $datarows);
         }
@@ -92,13 +94,26 @@ class csv_parser {
      *
      * @param array $headers Header columns.
      * @param array $datarows Data rows.
-     * @return string 'weighted' or 'explicit'.
+     * @return string 'weighted', 'explicit', or 'guide'.
      */
     public static function detect_format(array $headers, array $datarows): string {
+        $allheaders = strtolower(implode(' ', $headers));
+
+        // 1. Check for Marking Guide format (marker/examiner guidance or student description).
+        if (str_contains($allheaders, 'marker') || str_contains($allheaders, 'examiner') || str_contains($allheaders, 'guidance')) {
+            return 'guide';
+        }
+
+        // If only 3-4 columns and has both student/description and max/score.
+        if (count($headers) <= 4 && (str_contains($allheaders, 'student') || str_contains($allheaders, 'description'))
+            && (str_contains($allheaders, 'max') || str_contains($allheaders, 'score'))) {
+            return 'guide';
+        }
+
         $secondcol = strtolower($headers[1] ?? '');
 
         // If second column indicates weight or max points.
-        if (str_contains($secondcol, 'weight') || str_contains($secondcol, 'max') || str_contains($secondcol, '%')) {
+        if (str_contains($secondcol, 'weight') || str_contains($secondcol, '%')) {
             return 'weighted';
         }
 
@@ -236,6 +251,7 @@ class csv_parser {
 
         return [
             'success' => true,
+            'method' => 'rubric',
             'rubric' => $rubric,
             'detected_format' => 'weighted',
             'warnings' => $warnings,
@@ -319,11 +335,91 @@ class csv_parser {
 
         return [
             'success' => true,
+            'method' => 'rubric',
             'rubric' => $rubric,
             'detected_format' => 'explicit',
             'warnings' => $warnings,
             'total_points' => self::calculate_total_points($rubric),
             'criteria_count' => count($rubric),
+        ];
+    }
+
+    /**
+     * Parse Option C: Marking Guide format.
+     *
+     * Header: Criterion, Max Score, Student Description, Marker Guidance
+     *
+     * @param array $headers Header columns.
+     * @param array $datarows Data rows.
+     * @return array Result array.
+     */
+    protected static function parse_guide(array $headers, array $datarows): array {
+        $guide = [];
+        $warnings = [];
+        $total = 0.0;
+
+        // Detect column positions.
+        $colcriterion = 0;
+        $colmaxscore = 1;
+        $coldesc = 2;
+        $colmarkers = 3;
+
+        foreach ($headers as $idx => $h) {
+            $hl = strtolower(trim($h));
+            if (str_contains($hl, 'criterion') || str_contains($hl, 'name') || str_contains($hl, 'title')) {
+                $colcriterion = $idx;
+            } else if (str_contains($hl, 'max') || str_contains($hl, 'score') || str_contains($hl, 'point')) {
+                $colmaxscore = $idx;
+            } else if (str_contains($hl, 'student') || str_contains($hl, 'desc')) {
+                $coldesc = $idx;
+            } else if (str_contains($hl, 'marker') || str_contains($hl, 'guidance') || str_contains($hl, 'examiner')) {
+                $colmarkers = $idx;
+            }
+        }
+
+        foreach ($datarows as $rowidx => $row) {
+            $name = trim($row[$colcriterion] ?? '');
+            if (empty($name)) {
+                continue;
+            }
+
+            $namelower = strtolower($name);
+            if (str_starts_with($namelower, 'total') || str_starts_with($namelower, 'sum') || str_starts_with($namelower, 'note')) {
+                continue;
+            }
+
+            $rawscore = trim($row[$colmaxscore] ?? '');
+            $rawscore = str_replace(['%', 'pts', 'pt', 'points'], '', $rawscore);
+            $maxscore = is_numeric($rawscore) ? (float)$rawscore : 10.0;
+
+            $description = trim($row[$coldesc] ?? '');
+            $markers = trim($row[$colmarkers] ?? '');
+
+            $guide[] = [
+                'shortname' => $name,
+                'maxscore' => $maxscore,
+                'description' => $description,
+                'markers' => $markers,
+            ];
+
+            $total += $maxscore;
+        }
+
+        if (empty($guide)) {
+            return [
+                'success' => false,
+                'error' => get_string('error_nocriteriafound', 'local_rubricgenerator'),
+            ];
+        }
+
+        return [
+            'success' => true,
+            'method' => 'guide',
+            'guide' => $guide,
+            'detected_format' => 'guide',
+            'warnings' => $warnings,
+            'total_points' => round($total, 2),
+            'criteria_count' => count($guide),
         ];
     }
 
@@ -525,7 +621,14 @@ class csv_parser {
      * @return string CSV text.
      */
     public static function get_sample_csv(string $format = 'weighted'): string {
-        if ($format === 'explicit') {
+        if ($format === 'guide') {
+            $lines = [
+                'Criterion,Max Score,Student Description,Marker Guidance',
+                '"Critical Analysis & Synthesis",30,"Demonstrate rigorous critical evaluation of peer-reviewed sources and theoretical methodologies. Synthesize contrasting perspectives.","Award 25-30 for exceptional synthesis across contrasting viewpoints with rigorous epistemological critique. Award 18-24 for sound analysis. Award below 12 for descriptive summaries without critical engagement."',
+                '"Research Methodology",40,"Sound application and justification of qualitative or quantitative research methods, ethical considerations, and data analysis.","Verify sampling justification, validity threats, and ethical approval compliance. Deduct marks for unjustified assertions or flawed data interpretation."',
+                '"Structure & Academic Writing",30,"Logical narrative flow, scholarly style, and accurate Harvard referencing throughout.","Deduct marks for frequent typographical errors, colloquial language, or referencing inaccuracies."',
+            ];
+        } else if ($format === 'explicit') {
             $lines = [
                 'Criterion,Score 1,Level 1,Score 2,Level 2,Score 3,Level 3,Score 4,Level 4,Score 5,Level 5,Score 6,Level 6,Score 7,Level 7',
                 'Content knowledge,10,"90–100 Distinction: Exceptional; publishable standard",8.5,"80–89 Distinction: Outstanding grasp of key issues and ethics",7.5,"70–79 Merit: Authoritative, in-depth, specialised",6.5,"60–69 Good Pass: Well-focused; some originality from forefront",5.5,"50–59 Pass: Systematic knowledge informed by current field",4.5,"40–49 Marginal: Superficial; gaps in key areas",0,"0–39 Fail: Weak knowledge; reproduces without understanding"',

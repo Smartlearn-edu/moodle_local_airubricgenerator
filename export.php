@@ -34,21 +34,32 @@ $context = context::instance_by_id($contextid, MUST_EXIST);
 require_login($course, true, $cm);
 require_capability('moodle/grade:managegradingforms', $context);
 
-$rubric = json_decode($rubricjson, true);
-if (!$rubric || !is_array($rubric)) {
+$data = json_decode($rubricjson, true);
+if (!$data || !is_array($data)) {
     throw new moodle_exception('invalidrubricdata', 'local_rubricgenerator');
 }
 
-// Calculate total points.
+$isguide = (isset($data['method']) && $data['method'] === 'guide')
+    || isset($data['criteria'][0]['shortname'])
+    || isset($data[0]['shortname']);
+
 $totalpoints = 0;
-foreach ($rubric as $levels) {
-    $maxscore = 0;
-    foreach ($levels as $level) {
-        if ($level['score'] > $maxscore) {
-            $maxscore = $level['score'];
-        }
+if ($isguide) {
+    $guidecriteria = $data['criteria'] ?? (isset($data[0]['shortname']) ? $data : []);
+    foreach ($guidecriteria as $crit) {
+        $totalpoints += (float)($crit['maxscore'] ?? 0);
     }
-    $totalpoints += $maxscore;
+} else {
+    $rubric = $data['rubric'] ?? $data;
+    foreach ($rubric as $levels) {
+        $maxscore = 0;
+        foreach ($levels as $level) {
+            if ($level['score'] > $maxscore) {
+                $maxscore = $level['score'];
+            }
+        }
+        $totalpoints += $maxscore;
+    }
 }
 
 // Get assignment name if available.
@@ -62,7 +73,8 @@ if ($cm && $cm->modname === 'assign') {
 
 // For Word format, set appropriate headers.
 if ($format === 'word') {
-    $filename = clean_filename($assignmentname ?: 'rubric') . '_rubric.doc';
+    $prefix = $isguide ? 'marking_guide' : 'rubric';
+    $filename = clean_filename($assignmentname ?: $prefix) . '_' . $prefix . '.doc';
     header("Content-Type: application/msword");
     header("Content-Disposition: attachment; filename=\"{$filename}\"");
 }
@@ -214,27 +226,42 @@ $html .= '<div class="meta">' . get_string('generatedon', 'local_rubricgenerator
 $html .= '<div class="total-points">' . get_string('totalpoints', 'local_rubricgenerator') . ': ' . $totalpoints . '</div>';
 
 // Criteria.
-foreach ($rubric as $criterionname => $levels) {
-    $html .= '<div class="criterion">';
-    $html .= '<div class="criterion-header">' . s($criterionname) . '</div>';
-
-    // Sort levels by score descending.
-    usort($levels, function ($a, $b) {
-        return $b['score'] <=> $a['score'];
-    });
-
-    $html .= '<table class="levels-table"><tr>';
-
-    foreach ($levels as $level) {
-        $zeroclass = ($level['score'] == 0) ? ' level-zero' : '';
-        $html .= '<td class="level-cell' . $zeroclass . '">';
-        $html .= '<div class="level-score">' . $level['score'] . ' ' . get_string('points', 'local_rubricgenerator') . '</div>';
-        $html .= '<div class="level-definition">' . s($level['definition']) . '</div>';
-        $html .= '</td>';
+if ($isguide) {
+    foreach ($guidecriteria as $crit) {
+        $html .= '<div class="criterion" style="margin-bottom: 20px; border: 1px solid #dee2e6; border-radius: 6px; overflow: hidden;">';
+        $html .= '<div class="criterion-header" style="background: #0073aa; color: white; padding: 10px 15px; font-weight: bold; display: flex; justify-content: space-between;">';
+        $html .= '<span>' . s($crit['shortname']) . '</span>';
+        $html .= '<span>' . ((float)$crit['maxscore']) . ' ' . get_string('points', 'local_rubricgenerator') . '</span>';
+        $html .= '</div>';
+        $html .= '<div style="padding: 15px;">';
+        $html .= '<div style="margin-bottom: 10px;"><strong>' . get_string('student_description', 'local_rubricgenerator') . ':</strong><br>' . s($crit['description']) . '</div>';
+        $html .= '<div style="background: #f8f9fa; border-left: 3px solid #0073aa; padding: 10px;"><strong>' . get_string('marker_guidance', 'local_rubricgenerator') . ':</strong><br>' . s($crit['markers']) . '</div>';
+        $html .= '</div>';
+        $html .= '</div>';
     }
+} else {
+    foreach ($rubric as $criterionname => $levels) {
+        $html .= '<div class="criterion">';
+        $html .= '<div class="criterion-header">' . s($criterionname) . '</div>';
 
-    $html .= '</tr></table>';
-    $html .= '</div>';
+        // Sort levels by score descending.
+        usort($levels, function ($a, $b) {
+            return $b['score'] <=> $a['score'];
+        });
+
+        $html .= '<table class="levels-table"><tr>';
+
+        foreach ($levels as $level) {
+            $zeroclass = ($level['score'] == 0) ? ' level-zero' : '';
+            $html .= '<td class="level-cell' . $zeroclass . '">';
+            $html .= '<div class="level-score">' . $level['score'] . ' ' . get_string('points', 'local_rubricgenerator') . '</div>';
+            $html .= '<div class="level-definition">' . s($level['definition']) . '</div>';
+            $html .= '</td>';
+        }
+
+        $html .= '</tr></table>';
+        $html .= '</div>';
+    }
 }
 
 // Footer.

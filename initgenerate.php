@@ -39,6 +39,8 @@ require_capability('moodle/grade:managegradingforms', $context);
 $component = 'mod_' . $cm->modname;
 $area = 'submissions';
 
+$method = optional_param('method', '', PARAM_ALPHA);
+
 // Get or create grading area.
 $gradingarea = $DB->get_record('grading_areas', [
     'contextid' => $context->id,
@@ -51,23 +53,32 @@ if (!$gradingarea) {
     $gradingarea->contextid = $context->id;
     $gradingarea->component = $component;
     $gradingarea->areaname = $area;
-    $gradingarea->activemethod = 'rubric';
+    $gradingarea->activemethod = !empty($method) ? $method : 'rubric';
     $gradingarea->id = $DB->insert_record('grading_areas', $gradingarea);
-} else if ($gradingarea->activemethod !== 'rubric') {
-    $gradingarea->activemethod = 'rubric';
+} else if (!empty($method) && in_array($method, ['rubric', 'guide']) && $gradingarea->activemethod !== $method) {
+    $gradingarea->activemethod = $method;
     $DB->update_record('grading_areas', $gradingarea);
 }
 
-// Check if a rubric already exists.
+$activemethod = !empty($gradingarea->activemethod) ? $gradingarea->activemethod : 'rubric';
+
+// Check if a definition already exists (either rubric or guide).
 $alreadyexists = $DB->record_exists('grading_definitions', [
     'areaid' => $gradingarea->id,
-    'method' => 'rubric',
+    'method' => $activemethod,
 ]);
+
+if (!$alreadyexists) {
+    $othermethod = ($activemethod === 'rubric') ? 'guide' : 'rubric';
+    if ($DB->record_exists('grading_definitions', ['areaid' => $gradingarea->id, 'method' => $othermethod])) {
+        $alreadyexists = true;
+    }
+}
 
 $returnurl = new moodle_url('/mod/' . $cm->modname . '/view.php', ['id' => $cm->id]);
 
 if ($alreadyexists && empty($mode)) {
-    // If a rubric already exists and no specific mode was chosen, route to Audit mode.
+    // If a grading form already exists and no specific mode was chosen, route to Audit mode.
     $mode = 'audit';
 }
 
@@ -79,6 +90,9 @@ $params = [
 ];
 if (!empty($mode)) {
     $params['mode'] = $mode;
+}
+if (!empty($method)) {
+    $params['method'] = $method;
 }
 $generateurl = new moodle_url('/local/rubricgenerator/generate.php', $params);
 

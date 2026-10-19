@@ -35,7 +35,13 @@ if ($contextid > 0) {
 }
 
 $csvcontent = \local_rubricgenerator\csv_parser::get_sample_csv($format);
-$filename = ($format === 'explicit') ? 'rubric_template_explicit.csv' : 'rubric_template_weighted.csv';
+if ($format === 'guide') {
+    $filename = 'marking_guide_template.csv';
+} else if ($format === 'explicit') {
+    $filename = 'rubric_template_explicit.csv';
+} else {
+    $filename = 'rubric_template_weighted.csv';
+}
 
 header('Content-Type: text/csv; charset=utf-8');
 header('Content-Disposition: attachment; filename="' . $filename . '"');

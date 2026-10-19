@@ -23,10 +23,18 @@ Designing comprehensive, fair, and objective grading rubrics is one of the most 
 
 **AI Rubric Generator (`local_rubricgenerator`) transforms how rubrics and assignment descriptions are built in Moodle:**
 
-*   **For Teachers & Instructors:** Create production-ready, multi-level grading rubrics directly inside any Moodle assignment in seconds. Aligned with established pedagogical taxonomies (**Bloom's Taxonomy**, **SOLO Taxonomy**, and **Constructive Alignment**), the generator adapts to your exact assignment prompt, tone preferences, and grading scale.
-*   **Interactive Refinement & Pre-Pilot Testing:** Don't just generate—**test-drive** your rubric before assigning it to students. Upload sample student submissions (PDF or plain text) to pilot-test how the AI evaluates and scores the work against your draft criteria. Refine criteria effortlessly using natural language prompts (e.g., *"Make the scoring stricter for citations"* or *"Add a criterion for critical analysis"*).
-*   **Course-Aware Assignment Description Generator (v0.4.0):** Build rich, structured assignment instructions tailored to your course structure. Whether designing a final capstone project covering the entire course or a midterm assignment focused on selected chapters, the generator synthesizes your course content into clear learning objectives and student deliverables.
-*   **For Administrators & Enterprise Systems:** Built natively on Moodle 4.5+ **Core AI (`core_ai`)**, ensuring seamless compatibility with OpenAI, Google Gemini, Azure OpenAI, or any configured Moodle AI provider without vendor lock-in or custom API integrations.
+*   **Dual Grading Method Support (v0.6.0):** Effortlessly generate, audit, import, and save both **Rubrics** (multi-level performance criteria matrix) and **Marking Guides** (criteria with maximum scores, student descriptions, and qualitative marker guidance) natively in Moodle.
+*   **Intelligent Quality Audit & Diagnostic Review Mode (v0.6.0):** Run deep pedagogical health checks on your active rubrics and marking guides. Generates a **0–100 Quality Score** and detects vague or subjective wording, overlapping criteria, grading gaps, and unassessed learning competencies.
+*   **Granular Criterion Diff View & Partial Merge (v0.6.0):** Compare AI-proposed improvements side-by-side against your existing Moodle grading form. Accept or reject enhancements per-criterion with instant merge control.
+*   **Universal 3-Option CSV Import Engine (v0.6.0):** Import existing grading schemas from spreadsheets via downloadable templates:
+    *   **Option A (Weighted Matrix):** Criteria weights with percentage grade bands.
+    *   **Option B (Explicit Points):** Fixed column-by-column point values.
+    *   **Option C (Marking Guide):** Criteria with max score, student description, and marker instructions.
+*   **Official Competency Integration:** Automatically pulls course and assignment competencies linked via Moodle `core_competency` into the prompt context for constructive alignment.
+*   **Enterprise-Grade Core Grading Architecture:** Built strictly using Moodle's native `gradingform_controller` API (`update_definition()`, active instance regrade tracking, default options). Zero raw SQL table tampering.
+*   **Interactive Refinement & Pre-Pilot Testing:** Test-drive your rubric or guide before publishing. Upload sample student submissions (PDF or plain text) to pilot-test how the AI evaluates and scores the work against your draft criteria.
+*   **Course-Aware Assignment Description Generator:** Build rich, structured assignment instructions tailored to your course structure and sections.
+*   **Core AI Subsystem:** Built natively on Moodle 4.5+ **Core AI (`core_ai`)**, ensuring seamless compatibility with OpenAI, Google Gemini, Azure OpenAI, or Local AI Hub.
 
 ---
 
