@@ -19,61 +19,61 @@
 
     Rubric & Marking Guide Quality Audit Dashboard template.
 }}
-<div class="audit-dashboard-card" style="background: #ffffff; border: 1px solid #dee2e6; border-radius: 8px; padding: 25px; margin-top: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.04);">
-    <h3 style="margin-top: 0; color: #0073aa;">🔍 {{heading}}</h3>
+<div class="audit-dashboard-card">
+    <h3>🔍 {{heading}}</h3>
     <p class="text-muted" style="font-size: 1.05em; margin-bottom: 20px;">{{description}}</p>
 
     <!-- Active Form Summary Box -->
-    <div class="active-rubric-summary" style="background: #f8f9fa; border: 1px solid #e9ecef; border-left: 4px solid #0073aa; border-radius: 6px; padding: 15px 20px; margin-bottom: 25px;">
+    <div class="active-rubric-summary">
         <h4 style="margin: 0 0 10px 0; font-size: 1.15em;">{{active_heading}}</h4>
-        <div style="display: flex; gap: 20px; flex-wrap: wrap; color: #495057; font-size: 0.95em;">
+        <div class="d-flex gap-3 flex-wrap mb-3" style="font-size: 0.95em;">
             <span><strong>{{str_criterion}}:</strong> {{num_criteria}}</span>
             <span><strong>{{str_totalpoints}}:</strong> {{total_points}} {{str_points}}</span>
             <span><strong>{{str_maxgrade}}:</strong> {{max_grade}} {{str_points}}</span>
         </div>
 
-        <form method="post" action="{{page_url}}" style="margin-top: 15px;">
+        <form method="post" action="{{page_url}}">
             <input type="hidden" name="sesskey" value="{{sesskey}}">
             <input type="hidden" name="action" value="runaudit">
             <input type="hidden" name="areaid" value="{{areaid}}">
             <input type="hidden" name="contextid" value="{{contextid}}">
             <input type="hidden" name="returnurl" value="{{returnurl}}">
             <input type="hidden" name="mode" value="audit">
-            <input type="submit" value="🚀 {{str_runaudit}}" class="btn btn-primary" style="background: #0073aa; color: white; padding: 10px 24px; font-weight: bold; font-size: 1.05em; border-radius: 4px; border: none; cursor: pointer;">
+            <input type="submit" value="🚀 {{str_runaudit}}" class="btn btn-primary font-weight-bold">
         </form>
     </div>
 
     {{#audit_result}}
-    <div class="audit-results-card" style="border: 1px solid {{score_color}}; border-radius: 8px; padding: 25px; margin-top: 25px; background: #ffffff; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
-        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 15px; margin-bottom: 20px;">
+    <div class="audit-results-card">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-3 mb-4">
             <div>
-                <h4 style="margin: 0 0 5px 0; color: #212529;">📊 {{str_findings_heading}}</h4>
+                <h4 style="margin: 0 0 5px 0;">📊 {{str_findings_heading}}</h4>
                 {{#summary}}
-                <p style="color: #555; margin: 0; font-size: 1em; max-width: 800px;">{{summary}}</p>
+                <p class="text-muted mb-0" style="font-size: 1em; max-width: 800px;">{{summary}}</p>
                 {{/summary}}
             </div>
-            <div style="background: {{score_bg}}; border: 1px solid {{score_color}}; border-radius: 8px; padding: 12px 20px; text-align: center; min-width: 140px;">
-                <div style="font-size: 0.85em; font-weight: bold; text-transform: uppercase; color: #495057;">{{str_quality_score}}</div>
-                <div style="font-size: 1.8em; font-weight: bold; color: {{score_color}}; line-height: 1.2;">{{quality_score}} / 100</div>
+            <div class="quality-score-box {{score_class}}">
+                <div class="quality-score-label">{{str_quality_score}}</div>
+                <div class="quality-score-num">{{quality_score}} / 100</div>
             </div>
         </div>
 
         {{#has_findings}}
-        <div class="findings-container" style="display: flex; flex-direction: column; gap: 15px; margin-bottom: 25px;">
+        <div class="findings-container d-flex flex-column gap-3 mb-4">
             {{#findings}}
-            <div class="finding-card" style="background: #fdfdfe; border: 1px solid #dee2e6; border-left: 5px solid {{border_color}}; border-radius: 6px; padding: 15px; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
-                <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 8px; flex-wrap: wrap;">
-                    <span style="background: {{badge_bg}}; color: {{badge_color}}; font-size: 0.8em; font-weight: bold; padding: 3px 10px; border-radius: 12px;">{{severity_label}}</span>
-                    <span style="font-weight: 600; color: #495057; font-size: 0.9em;">• {{type_label}}</span>
+            <div class="finding-card {{finding_class}}">
+                <div class="d-flex gap-2 align-items-center mb-2 flex-wrap">
+                    <span class="{{badge_class}}">{{severity_label}}</span>
+                    <span class="font-weight-bold small">• {{type_label}}</span>
                     {{#criterion}}
-                    <span style="color: #6c757d; font-size: 0.9em;">— <em>{{criterion}}</em></span>
+                    <span class="text-muted small">— <em>{{criterion}}</em></span>
                     {{/criterion}}
                 </div>
                 {{#message}}
-                <p style="margin: 0 0 10px 0; color: #333; line-height: 1.4; font-size: 0.95em;">{{message}}</p>
+                <p class="mb-2" style="line-height: 1.4; font-size: 0.95em;">{{message}}</p>
                 {{/message}}
                 {{#recommendation}}
-                <div class="recommendation-box" style="background: #f8f9fa; border: 1px dashed #ced4da; border-radius: 4px; padding: 10px 12px; font-size: 0.9em; color: #212529;">
+                <div class="recommendation-box">
                     <strong>💡 {{str_recommendation}}:</strong> <span>{{recommendation}}</span>
                 </div>
                 {{/recommendation}}

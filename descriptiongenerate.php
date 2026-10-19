@@ -55,31 +55,32 @@ echo $OUTPUT->header();
 echo $OUTPUT->heading(get_string('descgen_heading', 'local_rubricgenerator'));
 
 // Display current assignment info.
-echo html_writer::start_div('assignment-info', ['style' => 'margin:20px 0;padding:15px;background:#f8f9fa;border-radius:8px;border:1px solid #dee2e6;']);
-echo html_writer::tag('h4', get_string('descgen_currentassignment', 'local_rubricgenerator'), ['style' => 'margin:0 0 10px 0;color:#495057;']);
-echo html_writer::tag('p', '<strong>' . get_string('descgen_assignmentname', 'local_rubricgenerator') . ':</strong> ' . format_string($assign->name), ['style' => 'margin:5px 0;']);
-echo html_writer::tag('p', '<strong>' . get_string('descgen_coursename', 'local_rubricgenerator') . ':</strong> ' . format_string($course->fullname), ['style' => 'margin:5px 0;']);
-echo html_writer::tag('p', '<strong>' . get_string('descgen_sectioncount', 'local_rubricgenerator') . ':</strong> ' . count($sections), ['style' => 'margin:5px 0;']);
+echo html_writer::start_div('assignment-info');
+echo html_writer::tag('h4', get_string('descgen_currentassignment', 'local_rubricgenerator'));
+echo html_writer::tag('p', '<strong>' . get_string('descgen_assignmentname', 'local_rubricgenerator') . ':</strong> ' . format_string($assign->name));
+echo html_writer::tag('p', '<strong>' . get_string('descgen_coursename', 'local_rubricgenerator') . ':</strong> ' . format_string($course->fullname));
+echo html_writer::tag('p', '<strong>' . get_string('descgen_sectioncount', 'local_rubricgenerator') . ':</strong> ' . count($sections));
 echo html_writer::end_div();
 
 // Display course structure preview.
-echo html_writer::start_div('course-structure-preview', ['style' => 'margin:20px 0;padding:15px;background:#e3f2fd;border-radius:8px;border:1px solid #90caf9;']);
-echo html_writer::tag('h4', get_string('descgen_coursestructure', 'local_rubricgenerator'), ['style' => 'margin:0 0 10px 0;color:#1565c0;']);
-echo html_writer::tag('p', get_string('descgen_coursestructure_desc', 'local_rubricgenerator'), ['style' => 'margin:0 0 10px 0;color:#1976d2;font-size:0.9em;']);
+echo html_writer::start_div('course-structure-preview');
+echo html_writer::tag('h4', get_string('descgen_coursestructure', 'local_rubricgenerator'));
+echo html_writer::tag('p', get_string('descgen_coursestructure_desc', 'local_rubricgenerator'), ['class' => 'text-muted']);
 
 if (!empty($sections)) {
     echo html_writer::start_tag('ul', ['style' => 'list-style:none;padding:0;margin:0;max-height:300px;overflow-y:auto;']);
     foreach ($sections as $sectionnum => $sectiondata) {
         $icon = '📁';
         $activitycount = count($sectiondata['activities']);
-        echo html_writer::start_tag('li', ['style' => 'padding:8px 10px;background:#fff;margin:5px 0;border-radius:4px;border-left:3px solid #1976d2;']);
+        echo html_writer::start_tag('li');
+
         echo html_writer::tag('strong', $icon . ' ' . $sectiondata['name']);
-        echo html_writer::tag('span', ' (' . $activitycount . ' ' . get_string('descgen_activities', 'local_rubricgenerator') . ')', ['style' => 'color:#666;']);
+        echo html_writer::tag('span', ' (' . $activitycount . ' ' . get_string('descgen_activities', 'local_rubricgenerator') . ')', ['class' => 'text-muted']);
 
         if ($activitycount > 0 && $activitycount <= 5) {
             echo html_writer::start_tag('ul', ['style' => 'list-style:disc;margin:5px 0 0 20px;padding:0;']);
             foreach ($sectiondata['activities'] as $activity) {
-                echo html_writer::tag('li', format_string($activity['name']), ['style' => 'font-size:0.9em;color:#555;']);
+                echo html_writer::tag('li', format_string($activity['name']), ['class' => 'small']);
             }
             echo html_writer::end_tag('ul');
         } else if ($activitycount > 5) {
@@ -87,10 +88,10 @@ if (!empty($sections)) {
             $shown = 0;
             foreach ($sectiondata['activities'] as $activity) {
                 if ($shown >= 3) {
-                    echo html_writer::tag('li', '... ' . get_string('descgen_andmore', 'local_rubricgenerator', ($activitycount - 3)), ['style' => 'font-size:0.9em;color:#999;font-style:italic;']);
+                    echo html_writer::tag('li', '... ' . get_string('descgen_andmore', 'local_rubricgenerator', ($activitycount - 3)), ['class' => 'small text-muted font-italic']);
                     break;
                 }
-                echo html_writer::tag('li', format_string($activity['name']), ['style' => 'font-size:0.9em;color:#555;']);
+                echo html_writer::tag('li', format_string($activity['name']), ['class' => 'small']);
                 $shown++;
             }
             echo html_writer::end_tag('ul');
@@ -99,7 +100,7 @@ if (!empty($sections)) {
     }
     echo html_writer::end_tag('ul');
 } else {
-    echo html_writer::tag('p', get_string('descgen_nosections', 'local_rubricgenerator'), ['style' => 'color:#666;font-style:italic;']);
+    echo html_writer::tag('p', get_string('descgen_nosections', 'local_rubricgenerator'), ['class' => 'text-muted font-italic']);
 }
 echo html_writer::end_div();
 
@@ -146,13 +147,14 @@ if ($formdata = $mform->get_data()) {
 
     if ($description) {
         // Show the generated description.
-        echo html_writer::start_div('generated-description', ['style' => 'margin:20px 0;padding:20px;background:#e8f5e9;border-radius:8px;border:1px solid #81c784;']);
-        echo html_writer::tag('h3', get_string('descgen_result_heading', 'local_rubricgenerator'), ['style' => 'margin:0 0 15px 0;color:#2e7d32;']);
+        echo html_writer::start_div('generated-description');
+        echo html_writer::tag('h3', get_string('descgen_result_heading', 'local_rubricgenerator'));
 
         // Description preview.
-        echo html_writer::start_div('description-preview', ['style' => 'background:#fff;padding:15px;border-radius:6px;border:1px solid #c8e6c9;margin-bottom:15px;']);
+        echo html_writer::start_div('description-preview');
         echo format_text($description, FORMAT_HTML);
         echo html_writer::end_div();
+
 
         // Action buttons.
         echo html_writer::start_div('action-buttons', ['style' => 'display:flex;gap:10px;flex-wrap:wrap;']);
