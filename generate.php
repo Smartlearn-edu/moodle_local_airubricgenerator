@@ -30,6 +30,7 @@ require_once(__DIR__ . '/generate_form.php');
 $areaid     = required_param('areaid', PARAM_INT);
 $contextid  = required_param('contextid', PARAM_INT);
 $returnurl  = required_param('returnurl', PARAM_LOCALURL);
+$mode       = optional_param('mode', 'ai', PARAM_ALPHA);
 
 $context = context::instance_by_id($contextid, MUST_EXIST);
 [$context, $course, $cm] = get_context_info_array($contextid);
@@ -43,6 +44,7 @@ $PAGE->set_url(new moodle_url('/local/rubricgenerator/generate.php', [
     'areaid' => $areaid,
     'contextid' => $contextid,
     'returnurl' => $returnurl,
+    'mode' => $mode,
 ]));
 $PAGE->set_title(get_string('generaterubric', 'local_rubricgenerator'));
 $PAGE->set_heading($course->fullname);
@@ -910,6 +912,55 @@ if ($action === 'prepilot' && !empty($rubricjson)) {
     }
 }
 
+// Handle "Import CSV" action.
+if ($action === 'import') {
+    require_sesskey();
+
+    $csvcontent = '';
+
+    // Check if a file was uploaded.
+    if (!empty($_FILES['csvfile']['tmp_name']) && is_uploaded_file($_FILES['csvfile']['tmp_name'])) {
+        $csvcontent = file_get_contents($_FILES['csvfile']['tmp_name']);
+    } else {
+        $csvcontent = optional_param('csvtext', '', PARAM_RAW);
+    }
+
+    $csvformat = optional_param('csvformat', 'auto', PARAM_ALPHA);
+
+    if (empty(trim($csvcontent))) {
+        echo $OUTPUT->notification(get_string('error_emptycsv', 'local_rubricgenerator'), 'notifyproblem');
+        $mode = 'import';
+    } else {
+        $importresult = \local_rubricgenerator\csv_parser::parse($csvcontent, $csvformat);
+
+        if (!$importresult['success']) {
+            echo $OUTPUT->notification($importresult['error'], 'notifyproblem');
+            $mode = 'import';
+        } else {
+            $rubric = $importresult['rubric'];
+
+            if (!empty($importresult['warnings'])) {
+                foreach ($importresult['warnings'] as $warning) {
+                    echo $OUTPUT->notification($warning, 'notifywarning');
+                }
+            }
+
+            echo $OUTPUT->notification(
+                get_string('importsuccess', 'local_rubricgenerator', (object)[
+                    'criteria' => $importresult['criteria_count'],
+                    'points' => $importresult['total_points'],
+                ]),
+                'notifysuccess'
+            );
+
+            // Display preview directly using the existing display preview method.
+            local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $returnurl);
+            echo $OUTPUT->footer();
+            exit;
+        }
+    }
+}
+
 if ($mform->is_cancelled()) {
     redirect($returnurl);
 } else if ($data = $mform->get_data()) {
@@ -924,14 +975,21 @@ if ($mform->is_cancelled()) {
     if ($rubric === null) {
         // AI generation failed, show error.
         echo $OUTPUT->notification(get_string('errorgeneration', 'local_rubricgenerator'), 'notifyproblem');
+        local_rubricgenerator_display_tabs($areaid, $contextid, $returnurl, 'ai');
         $mform->display();
     } else {
         // Show preview instead of saving immediately.
         local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $returnurl);
     }
 } else {
-    // Display form.
-    $mform->display();
+    // Display mode tabs (Generate with AI vs Import from CSV).
+    local_rubricgenerator_display_tabs($areaid, $contextid, $returnurl, $mode);
+
+    if ($mode === 'import') {
+        local_rubricgenerator_display_import_form($areaid, $contextid, $returnurl);
+    } else {
+        $mform->display();
+    }
 }
 
 echo $OUTPUT->footer();
@@ -1281,3 +1339,187 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
     echo html_writer::end_div(); // button-group.
     echo html_writer::end_tag('div'); // refine-section.
 }
+
+/**
+ * Display top navigation tabs to toggle between AI Generation and CSV Import.
+ *
+ * @param int $areaid
+ * @param int $contextid
+ * @param string $returnurl
+ * @param string $currentmode 'ai' or 'import'
+ */
+function local_rubricgenerator_display_tabs($areaid, $contextid, $returnurl, $currentmode) {
+    $aiurl = new moodle_url('/local/rubricgenerator/generate.php', [
+        'areaid' => $areaid,
+        'contextid' => $contextid,
+        'returnurl' => $returnurl,
+        'mode' => 'ai',
+    ]);
+    $importurl = new moodle_url('/local/rubricgenerator/generate.php', [
+        'areaid' => $areaid,
+        'contextid' => $contextid,
+        'returnurl' => $returnurl,
+        'mode' => 'import',
+    ]);
+
+    $active_ai = ($currentmode === 'ai')
+        ? 'background: #0073aa; color: white; font-weight: bold; border-color: #0073aa;'
+        : 'background: #f8f9fa; color: #495057; border-color: #dee2e6;';
+    $active_import = ($currentmode === 'import')
+        ? 'background: #0073aa; color: white; font-weight: bold; border-color: #0073aa;'
+        : 'background: #f8f9fa; color: #495057; border-color: #dee2e6;';
+
+    echo html_writer::start_div('nav nav-tabs rubric-mode-tabs', [
+        'style' => 'display: flex; gap: 5px; margin-bottom: 25px; border-bottom: 2px solid #dee2e6; padding-bottom: 0;',
+    ]);
+
+    echo html_writer::link($aiurl, '✨ ' . get_string('tab_generate', 'local_rubricgenerator'), [
+        'class' => 'nav-link' . ($currentmode === 'ai' ? ' active' : ''),
+        'style' => "padding: 10px 22px; font-size: 1.05em; border-radius: 6px 6px 0 0; text-decoration: none; border: 1px solid; border-bottom: none; margin-bottom: -2px; {$active_ai}",
+    ]);
+
+    echo html_writer::link($importurl, '📁 ' . get_string('tab_import', 'local_rubricgenerator'), [
+        'class' => 'nav-link' . ($currentmode === 'import' ? ' active' : ''),
+        'style' => "padding: 10px 22px; font-size: 1.05em; border-radius: 6px 6px 0 0; text-decoration: none; border: 1px solid; border-bottom: none; margin-bottom: -2px; {$active_import}",
+    ]);
+
+    echo html_writer::end_div();
+}
+
+/**
+ * Display the CSV Import form.
+ *
+ * @param int $areaid
+ * @param int $contextid
+ * @param string $returnurl
+ */
+function local_rubricgenerator_display_import_form($areaid, $contextid, $returnurl) {
+    global $OUTPUT;
+
+    $pageurl = new moodle_url('/local/rubricgenerator/generate.php', [
+        'areaid' => $areaid,
+        'contextid' => $contextid,
+        'returnurl' => $returnurl,
+        'mode' => 'import',
+    ]);
+
+    $templateurl_weighted = new moodle_url('/local/rubricgenerator/download_template.php', [
+        'format' => 'weighted',
+        'contextid' => $contextid,
+    ]);
+    $templateurl_explicit = new moodle_url('/local/rubricgenerator/download_template.php', [
+        'format' => 'explicit',
+        'contextid' => $contextid,
+    ]);
+
+    echo html_writer::start_div('import-rubric-card', [
+        'style' => 'background: #ffffff; border: 1px solid #dee2e6; border-radius: 8px; padding: 25px; margin-top: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.04);',
+    ]);
+
+    echo html_writer::tag('h3', '📁 ' . get_string('importheading', 'local_rubricgenerator'), ['style' => 'margin-top: 0; color: #0073aa;']);
+    echo html_writer::tag('p', get_string('importdesc', 'local_rubricgenerator'), ['class' => 'text-muted', 'style' => 'font-size: 1.05em; margin-bottom: 20px;']);
+
+    // Template Download Info Box.
+    echo html_writer::start_div('template-info-box', [
+        'style' => 'background: #e7f3ff; border: 1px solid #b3d7ff; border-radius: 6px; padding: 15px; margin-bottom: 25px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 15px;',
+    ]);
+    echo html_writer::start_div();
+    echo html_writer::tag('strong', '💡 ' . get_string('downloadtemplate_help', 'local_rubricgenerator'), ['style' => 'color: #0056b3; display: block; margin-bottom: 5px;']);
+    echo html_writer::tag('span', '• <strong>Option A (Weighted Grid):</strong> Criteria weights with grade band percentages (e.g. Fail 0%, Marginal 45%, Pass 55%, Distinction 100%).<br>• <strong>Option B (Explicit Points):</strong> Columns with exact point values per level.', ['style' => 'font-size: 0.9em; color: #495057;']);
+    echo html_writer::end_div();
+
+    echo html_writer::start_div('template-buttons', ['style' => 'display: flex; gap: 10px; flex-wrap: wrap;']);
+    echo html_writer::link($templateurl_weighted, '📥 ' . get_string('downloadtemplate_weighted', 'local_rubricgenerator'), [
+        'class' => 'btn btn-outline-primary',
+        'style' => 'font-size: 0.9em; font-weight: 500;',
+    ]);
+    echo html_writer::link($templateurl_explicit, '📥 ' . get_string('downloadtemplate_explicit', 'local_rubricgenerator'), [
+        'class' => 'btn btn-outline-secondary',
+        'style' => 'font-size: 0.9em; font-weight: 500;',
+    ]);
+    echo html_writer::end_div();
+    echo html_writer::end_div();
+
+    // Import Form.
+    echo html_writer::start_tag('form', [
+        'method' => 'post',
+        'action' => $pageurl->out(false),
+        'enctype' => 'multipart/form-data',
+    ]);
+
+    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
+    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'action', 'value' => 'import']);
+    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'areaid', 'value' => $areaid]);
+    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'contextid', 'value' => $contextid]);
+    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'returnurl', 'value' => $returnurl]);
+    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'mode', 'value' => 'import']);
+
+    // Format selection.
+    echo html_writer::start_div('form-group mb-3');
+    echo html_writer::tag('label', '<strong>' . get_string('csvformat', 'local_rubricgenerator') . '</strong>', [
+        'for' => 'csvformat',
+        'style' => 'display: block; margin-bottom: 6px;',
+    ]);
+    echo html_writer::select([
+        'auto' => get_string('formatautodetect', 'local_rubricgenerator'),
+        'weighted' => get_string('formatweighted', 'local_rubricgenerator'),
+        'explicit' => get_string('formatexplicit', 'local_rubricgenerator'),
+    ], 'csvformat', 'auto', false, ['id' => 'csvformat', 'class' => 'custom-select form-control', 'style' => 'max-width: 450px;']);
+    echo html_writer::end_div();
+
+    // File Upload.
+    echo html_writer::start_div('form-group mb-3');
+    echo html_writer::tag('label', '<strong>' . get_string('uploadcsv', 'local_rubricgenerator') . '</strong>', [
+        'for' => 'csvfile',
+        'style' => 'display: block; margin-bottom: 6px;',
+    ]);
+    echo html_writer::empty_tag('input', [
+        'type' => 'file',
+        'name' => 'csvfile',
+        'id' => 'csvfile',
+        'accept' => '.csv,.txt',
+        'class' => 'form-control-file',
+        'style' => 'padding: 8px; border: 1px solid #ced4da; border-radius: 4px; width: 100%; max-width: 450px;',
+    ]);
+    echo html_writer::end_div();
+
+    // OR Separator.
+    echo html_writer::div(
+        '<span style="background: #fff; padding: 0 10px; color: #6c757d; font-weight: bold; font-size: 0.85em;">' . get_string('orseparator', 'local_rubricgenerator') . '</span>',
+        'text-center my-3',
+        ['style' => 'text-align: center; position: relative; margin: 25px 0; border-top: 1px solid #dee2e6; line-height: 0.1em;']
+    );
+
+    // Paste Textarea.
+    echo html_writer::start_div('form-group mb-4');
+    echo html_writer::tag('label', '<strong>' . get_string('pastecsv', 'local_rubricgenerator') . '</strong>', [
+        'for' => 'csvtext',
+        'style' => 'display: block; margin-bottom: 6px;',
+    ]);
+    echo html_writer::tag('textarea', '', [
+        'name' => 'csvtext',
+        'id' => 'csvtext',
+        'rows' => 7,
+        'class' => 'form-control',
+        'placeholder' => get_string('pastecsv_placeholder', 'local_rubricgenerator'),
+        'style' => 'width: 100%; font-family: monospace; font-size: 0.9em; padding: 12px; border: 1px solid #ced4da; border-radius: 4px;',
+    ]);
+    echo html_writer::end_div();
+
+    // Submit button.
+    echo html_writer::start_div('form-group', ['style' => 'display: flex; gap: 10px; align-items: center;']);
+    echo html_writer::empty_tag('input', [
+        'type' => 'submit',
+        'value' => '📥 ' . get_string('importbutton', 'local_rubricgenerator'),
+        'class' => 'btn btn-primary',
+        'style' => 'background: #0073aa; color: white; padding: 10px 24px; font-weight: bold; font-size: 1.05em; border-radius: 4px; border: none; cursor: pointer;',
+    ]);
+
+    $cancelurl = new moodle_url($returnurl);
+    echo html_writer::link($cancelurl, get_string('cancel'), ['class' => 'btn btn-secondary', 'style' => 'padding: 10px 20px;']);
+    echo html_writer::end_div();
+
+    echo html_writer::end_tag('form');
+    echo html_writer::end_div(); // import-rubric-card.
+}
+

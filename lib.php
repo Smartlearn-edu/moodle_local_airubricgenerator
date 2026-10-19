@@ -80,6 +80,18 @@ function local_rubricgenerator_extend_settings_navigation(settings_navigation $s
         new pix_icon('i/report', '')
     );
 
+    // Create the link to import rubric from CSV.
+    $importurl = new moodle_url('/local/rubricgenerator/initgenerate.php', ['cmid' => $cm->id, 'mode' => 'import']);
+
+    $modulenode->add(
+        get_string('importrubric', 'local_rubricgenerator'),
+        $importurl,
+        navigation_node::TYPE_SETTING,
+        null,
+        'importrubric',
+        new pix_icon('i/import', '')
+    );
+
     // Create the link to description generator (only for assignments).
     if ($cm->modname === 'assign' && has_capability('mod/assign:addinstance', $context)) {
         $descurl = new moodle_url('/local/rubricgenerator/initdescription.php', ['cmid' => $cm->id]);

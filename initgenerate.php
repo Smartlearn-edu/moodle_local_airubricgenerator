@@ -27,6 +27,7 @@ require_once($CFG->dirroot . '/grade/grading/lib.php');
 
 $cmid  = required_param('cmid', PARAM_INT);
 $debug = optional_param('debug', 0, PARAM_BOOL);
+$mode  = optional_param('mode', '', PARAM_ALPHA);
 
 $cm      = get_coursemodule_from_id(null, $cmid, 0, false, MUST_EXIST);
 $context = context_module::instance($cm->id);
@@ -87,10 +88,14 @@ if ($alreadyexists) {
 }
 
 // Redirect to the generate page.
-$generateurl = new moodle_url('/local/rubricgenerator/generate.php', [
+$params = [
     'areaid' => $gradingarea->id,
     'contextid' => $context->id,
     'returnurl' => $returnurl->out(false),
-]);
+];
+if (!empty($mode)) {
+    $params['mode'] = $mode;
+}
+$generateurl = new moodle_url('/local/rubricgenerator/generate.php', $params);
 
 redirect($generateurl);

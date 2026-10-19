@@ -126,6 +126,7 @@ Designing comprehensive, fair, and objective grading rubrics is one of the most 
 | **Course-Aware Description Generator** | Dynamically builds assignment prompts and instructions based on course structure, supporting both Full Course and Selected Sections modes. |
 | **8 Professional Assignment Templates** | Includes ready-to-use templates for *Final Project, Midterm, Chapter Assignment, Practical Exercise, Research Paper, Presentation, Group Project, and Case Study*. |
 | **One-Click Grading Method Deployment** | Instantly saves generated rubrics directly into Moodle's native Advanced Grading rubric tables (`grading_form_rubric`). |
+| **Pre-made Rubric CSV Import (v0.5.0)** | Import existing rubrics directly from CSV via Weighted Grid (Option A) or Explicit Points (Option B) with auto-detection, sample template downloads, and AI refinement support. |
 | **Word (.docx) & PDF Export** | Export generated rubrics to Microsoft Word (.docx) or PDF for offline faculty review, syllabus documentation, or department archives. |
 | **Enterprise Security & Compliance** | Strict JSON schema validation, input sanitization, database query optimization, and full compliance with Moodle Marketplace coding standards. |
 

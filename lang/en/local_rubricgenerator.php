@@ -138,6 +138,37 @@ $string['extractingtext'] = 'Extracting text from file... please wait...';
 $string['errorextractingtext'] = 'Error extracting text from file. Please copy and paste the text manually.';
 
 // ============================================================================
+// CSV Import Strings.
+// ============================================================================
+$string['importrubric'] = 'Import Rubric (CSV)';
+$string['importheading'] = 'Import Rubric from CSV';
+$string['importdesc'] = 'Upload a pre-made rubric in CSV format. Supports both Weighted Grid matrices (e.g. 10% weight with grade band percentages) and Explicit Point tables.';
+$string['csvformat'] = 'CSV Format';
+$string['formatautodetect'] = 'Auto-Detect Format (Recommended)';
+$string['formatweighted'] = 'Option A: Weighted Grid (Weights & Band %)';
+$string['formatexplicit'] = 'Option B: Explicit Points (Exact scores per level)';
+$string['uploadcsv'] = 'Upload CSV file';
+$string['pastecsv'] = 'Or paste CSV text';
+$string['pastecsv_placeholder'] = 'Paste your raw CSV text here...';
+$string['downloadtemplate_weighted'] = 'Download Template A (Weighted %)';
+$string['downloadtemplate_explicit'] = 'Download Template B (Explicit Points)';
+$string['downloadtemplate_help'] = 'Use these templates in Microsoft Excel or Google Sheets, then export as CSV.';
+$string['importbutton'] = 'Import Rubric';
+$string['tab_generate'] = 'Generate with AI';
+$string['tab_import'] = 'Import Pre-made Rubric (CSV)';
+$string['importsuccess'] = 'Rubric imported successfully! Loaded {$a->criteria} criteria totaling {$a->points} points.';
+$string['error_emptycsv'] = 'The provided CSV file or text is empty.';
+$string['error_nocsvrows'] = 'No valid rows found in the CSV.';
+$string['error_noheaderfound'] = 'Could not find a valid header row starting with "Criterion". Please check your CSV column names.';
+$string['error_nobandheaders'] = 'No valid level or band columns found in the header row.';
+$string['error_nocriteriafound'] = 'No valid criteria rows found in the CSV.';
+$string['warning_defaultweight'] = 'Criterion "{$a}" had an invalid or missing weight. Defaulted to 10 points.';
+$string['notdemonstrated'] = 'Not demonstrated / Unsatisfactory';
+$string['levelscorelabel'] = 'Score: {$a}';
+$string['detectedformat_info'] = 'Detected CSV format: {$a}';
+$string['orseparator'] = 'OR';
+
+// ============================================================================
 // Description Generator Strings.
 // ============================================================================
 
