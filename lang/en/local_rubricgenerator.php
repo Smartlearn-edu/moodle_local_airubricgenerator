@@ -302,3 +302,18 @@ $string['diff_added'] = 'New Criterion';
 $string['nothingselected'] = 'No criteria were selected to apply.';
 $string['applied_selected_success'] = 'Selected criteria successfully updated in Moodle!';
 
+// ============================================================================
+// Privacy Shield & Synthetic Benchmark Strings (Phase 2).
+// ============================================================================
+$string['privacy_shield'] = 'Anonymize Student Data (GDPR / FERPA Safe)';
+$string['privacy_shield_desc'] = 'Automatically redacts student names, IDs, emails, and phone numbers in the browser before sending to AI.';
+$string['privacy_shield_active'] = 'Privacy Shield: {$a} identifiers redacted';
+$string['synthetic_heading'] = 'Synthetic Student Benchmark Generator (Zero Privacy Risk)';
+$string['synthetic_desc'] = 'Calibrate your rubric without using any real student files. Generate synthetic mock student submissions directly from your assignment prompt and criteria.';
+$string['synthetic_btn_exemplary'] = '✨ Generate Exemplary Sample (~90%)';
+$string['synthetic_btn_competent'] = '⚖️ Generate Average / Pass Sample (~70%)';
+$string['synthetic_btn_marginal'] = '⚠️ Generate Struggling / Fail Sample (~45%)';
+$string['synthetic_generating'] = 'Generating synthetic benchmark submission... please wait...';
+$string['synthetic_success'] = 'Synthetic benchmark submission generated! Review it below and click "Run Pre-Pilot Test".';
+$string['synthetic_error'] = 'Failed to generate synthetic benchmark submission.';
+

@@ -1,0 +1,92 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template local_rubricgenerator/import_form
+
+    CSV Import interface template with template download buttons.
+}}
+<div class="import-rubric-card" style="background: #ffffff; border: 1px solid #dee2e6; border-radius: 8px; padding: 25px; margin-top: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.04);">
+    <h3 style="margin-top: 0; color: #0073aa;">📁 {{heading}}</h3>
+    <p class="text-muted" style="font-size: 1.05em; margin-bottom: 20px;">{{description}}</p>
+
+    <!-- Template Download Info Box -->
+    <div class="template-info-box" style="background: #e7f3ff; border: 1px solid #b3d7ff; border-radius: 6px; padding: 15px; margin-bottom: 25px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 15px;">
+        <div>
+            <strong style="color: #0056b3; display: block; margin-bottom: 5px;">💡 {{str_template_help}}</strong>
+            <span style="font-size: 0.9em; color: #495057;">
+                • <strong>Option A (Weighted Grid):</strong> Criteria weights with percentage grade bands.<br>
+                • <strong>Option B (Explicit Points):</strong> Columns with exact point values per level.<br>
+                • <strong>Option C (Marking Guide):</strong> Criteria with max scores, student descriptions, and marker guidance.
+            </span>
+        </div>
+        <div class="template-buttons" style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <a href="{{template_url_weighted}}" class="btn btn-outline-primary" style="font-size: 0.9em; font-weight: 500;">
+                📥 {{str_template_weighted}}
+            </a>
+            <a href="{{template_url_explicit}}" class="btn btn-outline-secondary" style="font-size: 0.9em; font-weight: 500;">
+                📥 {{str_template_explicit}}
+            </a>
+            <a href="{{template_url_guide}}" class="btn btn-outline-success" style="font-size: 0.9em; font-weight: 500;">
+                📥 {{str_template_guide}}
+            </a>
+        </div>
+    </div>
+
+    <!-- Import Form -->
+    <form method="post" action="{{page_url}}" enctype="multipart/form-data">
+        <input type="hidden" name="sesskey" value="{{sesskey}}">
+        <input type="hidden" name="action" value="import">
+        <input type="hidden" name="areaid" value="{{areaid}}">
+        <input type="hidden" name="contextid" value="{{contextid}}">
+        <input type="hidden" name="returnurl" value="{{returnurl}}">
+        <input type="hidden" name="mode" value="import">
+
+        <!-- Format selection -->
+        <div class="form-group mb-3">
+            <label for="csvformat" style="display: block; margin-bottom: 6px;"><strong>{{str_csvformat}}</strong></label>
+            <select name="csvformat" id="csvformat" class="custom-select form-control" style="max-width: 450px;">
+                <option value="auto">{{str_format_auto}}</option>
+                <option value="weighted">{{str_format_weighted}}</option>
+                <option value="explicit">{{str_format_explicit}}</option>
+                <option value="guide">{{str_format_guide}}</option>
+            </select>
+        </div>
+
+        <!-- File Upload -->
+        <div class="form-group mb-3">
+            <label for="csvfile" style="display: block; margin-bottom: 6px;"><strong>{{str_uploadcsv}}</strong></label>
+            <input type="file" name="csvfile" id="csvfile" accept=".csv,.txt" class="form-control-file" style="padding: 8px; border: 1px solid #ced4da; border-radius: 4px; width: 100%; max-width: 450px;">
+        </div>
+
+        <!-- OR Separator -->
+        <div class="text-center my-3" style="text-align: center; position: relative; margin: 25px 0; border-top: 1px solid #dee2e6; line-height: 0.1em;">
+            <span style="background: #fff; padding: 0 10px; color: #6c757d; font-weight: bold; font-size: 0.85em;">{{str_or}}</span>
+        </div>
+
+        <!-- Paste Textarea -->
+        <div class="form-group mb-4">
+            <label for="csvtext" style="display: block; margin-bottom: 6px;"><strong>{{str_pastecsv}}</strong></label>
+            <textarea name="csvtext" id="csvtext" rows="7" class="form-control" placeholder="{{str_paste_placeholder}}" style="width: 100%; font-family: monospace; font-size: 0.9em; padding: 12px; border: 1px solid #ced4da; border-radius: 4px;"></textarea>
+        </div>
+
+        <!-- Submit Buttons -->
+        <div class="form-group" style="display: flex; gap: 10px; align-items: center;">
+            <input type="submit" value="📥 {{str_importbutton}}" class="btn btn-primary" style="background: #0073aa; color: white; padding: 10px 24px; font-weight: bold; font-size: 1.05em; border-radius: 4px; border: none; cursor: pointer;">
+            <a href="{{cancel_url}}" class="btn btn-secondary" style="padding: 10px 20px;">{{str_cancel}}</a>
+        </div>
+    </form>
+</div>

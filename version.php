@@ -28,7 +28,7 @@ $plugin->component = 'local_rubricgenerator';
 $plugin->version   = 2026101903;
 $plugin->requires  = 2022100700; // Moodle 4.5+ (Required for core_ai).
 $plugin->maturity  = MATURITY_STABLE;
-$plugin->release   = '0.6.0';
+$plugin->release   = '0.7.0';
 $plugin->bugtracker = 'https://github.com/Smartlearn-edu/moodle_local_airubricgenerator/issues';
 $plugin->repository = 'https://github.com/Smartlearn-edu/moodle_local_airubricgenerator';
 

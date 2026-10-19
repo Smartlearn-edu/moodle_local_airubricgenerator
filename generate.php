@@ -418,68 +418,69 @@ Generate the rubric now:";
 }
 
 /**
- * Generate rubric using Moodle Core AI.
+ * Execute raw text generation with AI (Core AI or AI Hub).
+ *
+ * @param int $contextid The context ID.
+ * @param string $prompt Prompt text.
+ * @param string $actionname Action label for logging.
+ * @return string|null Generated text or null on failure.
+ */
+function local_rubricgenerator_generate_raw_text($contextid, $prompt, $actionname = 'AI Generation') {
+    global $USER;
+
+    try {
+        if (class_exists('\\local_aihub\\ai') && method_exists('\\local_aihub\\ai', 'generate_text')) {
+            $aihub_result = \local_aihub\ai::generate_text('', $prompt, true, 'local_rubricgenerator', $actionname);
+            if (empty($aihub_result['success'])) {
+                $error = $aihub_result['message'] ?? 'Unknown error';
+                debugging("AI Hub failed during {$actionname}: {$error}", DEBUG_DEVELOPER);
+                return null;
+            }
+            return $aihub_result['data'] ?? '';
+        }
+
+        if (!class_exists('\\core_ai\\manager')) {
+            debugging('Moodle Core AI subsystem not available. Requires Moodle 4.5+.', DEBUG_DEVELOPER);
+            return null;
+        }
+
+        $action = new \core_ai\aiactions\generate_text(
+            contextid: $contextid,
+            userid: $USER->id,
+            prompttext: $prompt
+        );
+
+        $manager = \core\di::get(\core_ai\manager::class);
+        $response = $manager->process_action($action);
+
+        if (!$response->get_success()) {
+            $errorcode = $response->get_errorcode();
+            $errormessage = $response->get_errormessage();
+            debugging("AI failed during {$actionname}: [{$errorcode}] {$errormessage}", DEBUG_DEVELOPER);
+            return null;
+        }
+
+        $responsedata = $response->get_response_data();
+        return $responsedata['generatedcontent'] ?? '';
+    } catch (\Throwable $e) {
+        debugging("AI exception during {$actionname}: " . $e->getMessage(), DEBUG_DEVELOPER);
+        return null;
+    }
+}
+
+/**
+ * Generate rubric or marking guide using Moodle Core AI or AI Hub.
  *
  * @param int $contextid The context ID.
  * @param string $prompt The prompt to send to AI.
  * @return array|null The rubric array or null on failure.
  */
 function local_rubricgenerator_generate_with_ai($contextid, $prompt) {
-    global $USER;
-
-    try {
-        if (class_exists('\\local_aihub\\ai') && method_exists('\\local_aihub\\ai', 'generate_text')) {
-            $aihub_result = \local_aihub\ai::generate_text('', $prompt, true, 'local_rubricgenerator', 'Generate Rubric');
-            if (empty($aihub_result['success'])) {
-                $error = $aihub_result['message'] ?? 'Unknown error';
-                debugging("AI Hub generation failed: {$error}", DEBUG_DEVELOPER);
-                return null;
-            }
-            $generatedtext = $aihub_result['data'] ?? '';
-        } else {
-            // Check if the AI subsystem classes exist (Moodle 4.5+).
-            if (!class_exists('\\core_ai\\manager')) {
-                debugging('Moodle Core AI subsystem not available. Requires Moodle 4.5+.', DEBUG_DEVELOPER);
-                return null;
-            }
-
-            // Create the generate_text action.
-            $action = new \core_ai\aiactions\generate_text(
-                contextid: $contextid,
-                userid: $USER->id,
-                prompttext: $prompt
-            );
-
-            // Get the AI manager and process the action.
-            $manager = \core\di::get(\core_ai\manager::class);
-            $response = $manager->process_action($action);
-
-            // Check if the response was successful.
-            if (!$response->get_success()) {
-                $errorcode = $response->get_errorcode();
-                $errormessage = $response->get_errormessage();
-                debugging("AI generation failed: [{$errorcode}] {$errormessage}", DEBUG_DEVELOPER);
-                return null;
-            }
-
-            // Get the response data.
-            $responsedata = $response->get_response_data();
-            $generatedtext = $responsedata['generatedcontent'] ?? '';
-        }
-
-        if (empty($generatedtext)) {
-            debugging('AI returned empty response.', DEBUG_DEVELOPER);
-            return null;
-        }
-
-        // Parse the JSON response.
-        $rubric = local_rubricgenerator_parse_ai_response($generatedtext);
-
-        return $rubric;
-    } catch (Exception $e) {
-        debugging('AI generation exception: ' . $e->getMessage(), DEBUG_DEVELOPER);
+    $generatedtext = local_rubricgenerator_generate_raw_text($contextid, $prompt, 'Generate Rubric');
+    if (empty($generatedtext)) {
         return null;
     }
+    return \local_rubricgenerator\service\response_parser::parse_rubric_or_guide($generatedtext);
 }
 
 /**
@@ -1176,6 +1177,36 @@ if ($action === 'refine' && (!empty($rubricjson) || !empty($guidejson)) && !empt
     }
 }
 
+// Handle "Generate Synthetic Benchmark" action (Phase 2).
+if ($action === 'generatesynthetic' && (!empty($rubricjson) || !empty($guidejson))) {
+    require_sesskey();
+
+    $rawjson = !empty($guidejson) ? $guidejson : $rubricjson;
+    $testdata = json_decode($rawjson, true);
+    $benchmarktype = optional_param('benchmark_type', 'competent', PARAM_ALPHA);
+
+    if ($testdata && is_array($testdata)) {
+        $syntheticprompt = \local_rubricgenerator\service\prompt_builder::build_synthetic_benchmark_prompt(
+            $assignmentcontext,
+            $testdata,
+            $benchmarktype
+        );
+        $synthetictext = local_rubricgenerator_generate_raw_text($contextid, $syntheticprompt, 'Generate Synthetic Benchmark');
+
+        if (empty($synthetictext)) {
+            echo $OUTPUT->notification(get_string('synthetic_error', 'local_rubricgenerator'), 'notifyproblem');
+            local_rubricgenerator_display_preview($testdata, $areaid, $contextid, $returnurl);
+            echo $OUTPUT->footer();
+            exit;
+        }
+
+        echo $OUTPUT->notification(get_string('synthetic_success', 'local_rubricgenerator'), 'notifysuccess');
+        local_rubricgenerator_display_preview($testdata, $areaid, $contextid, $returnurl, $synthetictext);
+        echo $OUTPUT->footer();
+        exit;
+    }
+}
+
 // Handle "Pre-Pilot Test" action.
 if ($action === 'prepilot' && (!empty($rubricjson) || !empty($guidejson))) {
     require_sesskey();
@@ -1192,7 +1223,17 @@ if ($action === 'prepilot' && (!empty($rubricjson) || !empty($guidejson))) {
             exit;
         }
 
-        $gradingprompt = local_rubricgenerator_build_prepilot_prompt($testdata, $submissiontext);
+        // Server-side PII scrubbing for GDPR and FERPA compliance.
+        $scrubresult = \local_rubricgenerator\service\pii_scrubber::scrub($submissiontext);
+        $cleansubmission = $scrubresult['text'];
+        if ($scrubresult['count'] > 0) {
+            echo $OUTPUT->notification(
+                get_string('privacy_shield_active', 'local_rubricgenerator', $scrubresult['count']),
+                'notifysuccess'
+            );
+        }
+
+        $gradingprompt = \local_rubricgenerator\service\prompt_builder::build_prepilot_prompt($testdata, $cleansubmission);
         $gradingresult = local_rubricgenerator_prepilot_grade_with_ai($contextid, $gradingprompt);
 
         if ($gradingresult === null) {
@@ -1201,7 +1242,7 @@ if ($action === 'prepilot' && (!empty($rubricjson) || !empty($guidejson))) {
             local_rubricgenerator_display_prepilot_results($gradingresult, $testdata);
         }
 
-        local_rubricgenerator_display_preview($testdata, $areaid, $contextid, $returnurl);
+        local_rubricgenerator_display_preview($testdata, $areaid, $contextid, $returnurl, $cleansubmission);
         echo $OUTPUT->footer();
         exit;
     }
@@ -1514,8 +1555,9 @@ Generate the refined rubric now:";
  * @param int $areaid The grading area ID.
  * @param int $contextid The context ID.
  * @param string $returnurl The return URL.
+ * @param string $prefilledtext Optional prefilled text for pre-pilot test.
  */
-function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $returnurl) {
+function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $returnurl, $prefilledtext = '') {
     global $OUTPUT, $PAGE;
 
     // Check if marking guide.
@@ -1527,7 +1569,7 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
 
     if ($isguide) {
         $guidecriteria = $rubric['criteria'] ?? (isset($rubric[0]['shortname']) ? $rubric : []);
-        local_rubricgenerator_display_guide_preview($guidecriteria, $areaid, $contextid, $returnurl);
+        local_rubricgenerator_display_guide_preview($guidecriteria, $areaid, $contextid, $returnurl, $prefilledtext);
         return;
     }
 
@@ -1608,7 +1650,7 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
 
     echo html_writer::end_tag('div'); // rubric-preview.
 
-    // Pre-Pilot Test Section.
+    // Pre-Pilot Test Section with Privacy Shield and Synthetic Benchmark Generator.
     echo html_writer::start_tag('div', [
         'class' => 'prepilot-section',
         'style' => 'margin: 30px 0; padding: 20px; background: #fff3cd; border-radius: 8px; border: 1px solid #ffc107;',
@@ -1640,8 +1682,47 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
     echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'areaid', 'value' => $areaid]);
     echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'contextid', 'value' => $contextid]);
     echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'returnurl', 'value' => $returnurl]);
+    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'benchmark_type', 'id' => 'prepilot_benchmark_type', 'value' => 'competent']);
 
-    // File upload.
+    // 1. Synthetic Benchmark Box (Zero PII Risk).
+    echo html_writer::start_div('synthetic-benchmark-box mb-3', [
+        'style' => 'background: #ffffff; border: 1px dashed #0073aa; border-radius: 6px; padding: 14px; margin-bottom: 20px;',
+    ]);
+    echo html_writer::tag('strong', '✨ ' . get_string('synthetic_heading', 'local_rubricgenerator'), [
+        'style' => 'color: #0073aa; display: block; margin-bottom: 5px; font-size: 0.95em;',
+    ]);
+    echo html_writer::tag('p', get_string('synthetic_desc', 'local_rubricgenerator'), [
+        'style' => 'color: #555; font-size: 0.88em; margin-bottom: 10px;',
+    ]);
+    echo html_writer::start_div('synthetic-buttons', ['style' => 'display: flex; gap: 8px; flex-wrap: wrap;']);
+    echo html_writer::tag('button', get_string('synthetic_btn_exemplary', 'local_rubricgenerator'), [
+        'type' => 'submit',
+        'name' => 'action',
+        'value' => 'generatesynthetic',
+        'class' => 'btn btn-sm btn-outline-success',
+        'onclick' => "document.getElementById('prepilot_benchmark_type').value='exemplary';",
+        'style' => 'font-size: 0.85em; font-weight: 500;',
+    ]);
+    echo html_writer::tag('button', get_string('synthetic_btn_competent', 'local_rubricgenerator'), [
+        'type' => 'submit',
+        'name' => 'action',
+        'value' => 'generatesynthetic',
+        'class' => 'btn btn-sm btn-outline-primary',
+        'onclick' => "document.getElementById('prepilot_benchmark_type').value='competent';",
+        'style' => 'font-size: 0.85em; font-weight: 500;',
+    ]);
+    echo html_writer::tag('button', get_string('synthetic_btn_marginal', 'local_rubricgenerator'), [
+        'type' => 'submit',
+        'name' => 'action',
+        'value' => 'generatesynthetic',
+        'class' => 'btn btn-sm btn-outline-warning',
+        'onclick' => "document.getElementById('prepilot_benchmark_type').value='marginal';",
+        'style' => 'font-size: 0.85em; font-weight: 500;',
+    ]);
+    echo html_writer::end_div();
+    echo html_writer::end_div(); // synthetic-benchmark-box.
+
+    // 2. File upload.
     echo html_writer::start_div('mb-3');
     echo html_writer::tag('label', get_string('prepilot_upload', 'local_rubricgenerator'), [
         'for' => 'prepilot_file',
@@ -1656,13 +1737,37 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
     ]);
     echo html_writer::end_div();
 
-    // Or paste text.
+    // 3. Privacy Shield Toggle & Badge.
+    echo html_writer::start_div('privacy-shield-container mb-2', [
+        'style' => 'display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;',
+    ]);
+    echo html_writer::start_tag('label', [
+        'style' => 'display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; cursor: pointer; color: #155724; background: #d4edda; border: 1px solid #c3e6cb; padding: 5px 12px; border-radius: 16px; font-size: 0.85em;',
+    ]);
+    echo html_writer::empty_tag('input', [
+        'type' => 'checkbox',
+        'name' => 'prepilot_anonymize',
+        'id' => 'prepilot_anonymize',
+        'value' => '1',
+        'checked' => 'checked',
+        'style' => 'width: 16px; height: 16px; cursor: pointer;',
+    ]);
+    echo html_writer::tag('span', '🔒 ' . get_string('privacy_shield', 'local_rubricgenerator'));
+    echo html_writer::end_tag('label');
+
+    echo html_writer::tag('span', '', [
+        'id' => 'prepilot_privacy_badge',
+        'style' => 'display: none;',
+    ]);
+    echo html_writer::end_div();
+
+    // 4. Submission text area.
     echo html_writer::start_div('mb-3');
     echo html_writer::tag('label', get_string('prepilot_paste', 'local_rubricgenerator'), [
         'for' => 'prepilot_text',
         'style' => 'display: block; font-weight: bold; margin-bottom: 5px;',
     ]);
-    echo html_writer::tag('textarea', '', [
+    echo html_writer::tag('textarea', s($prefilledtext), [
         'name' => 'prepilot_text',
         'id' => 'prepilot_text',
         'rows' => 6,
@@ -1681,13 +1786,11 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
 
     echo html_writer::end_tag('form');
 
-    // Add Client-Side PDF Text Extraction
-    // We use local PDF.js to extract text immediately in the browser so the user can verify it.
+    // PDF text extraction.
     $pdfjsurl = new moodle_url('/local/rubricgenerator/js/pdf.min.js');
     $pdfworkerurl = new moodle_url('/local/rubricgenerator/js/pdf.worker.min.js');
 
     echo html_writer::script('', $pdfjsurl);
-
     $PAGE->requires->js_call_amd('local_rubricgenerator/prepilot', 'init', [$pdfworkerurl->out(false)]);
 
     echo html_writer::end_tag('div'); // prepilot-section.
@@ -1823,8 +1926,9 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
  * @param int $areaid The grading area ID.
  * @param int $contextid The context ID.
  * @param string $returnurl The return URL.
+ * @param string $prefilledtext Optional prefilled text for pre-pilot test.
  */
-function local_rubricgenerator_display_guide_preview($guidecriteria, $areaid, $contextid, $returnurl) {
+function local_rubricgenerator_display_guide_preview($guidecriteria, $areaid, $contextid, $returnurl, $prefilledtext = '') {
     global $OUTPUT, $PAGE;
 
     // Header.
@@ -1895,7 +1999,7 @@ function local_rubricgenerator_display_guide_preview($guidecriteria, $areaid, $c
 
     echo html_writer::end_tag('div'); // guide-preview.
 
-    // Pre-Pilot Test Section.
+    // Pre-Pilot Test Section with Privacy Shield and Synthetic Benchmark Generator.
     echo html_writer::start_tag('div', [
         'class' => 'prepilot-section',
         'style' => 'margin: 30px 0; padding: 20px; background: #fff3cd; border-radius: 8px; border: 1px solid #ffc107;',
@@ -1926,8 +2030,47 @@ function local_rubricgenerator_display_guide_preview($guidecriteria, $areaid, $c
     echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'areaid', 'value' => $areaid]);
     echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'contextid', 'value' => $contextid]);
     echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'returnurl', 'value' => $returnurl]);
+    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'benchmark_type', 'id' => 'prepilot_guide_benchmark_type', 'value' => 'competent']);
 
-    // File upload.
+    // 1. Synthetic Benchmark Box (Zero PII Risk).
+    echo html_writer::start_div('synthetic-benchmark-box mb-3', [
+        'style' => 'background: #ffffff; border: 1px dashed #0073aa; border-radius: 6px; padding: 14px; margin-bottom: 20px;',
+    ]);
+    echo html_writer::tag('strong', '✨ ' . get_string('synthetic_heading', 'local_rubricgenerator'), [
+        'style' => 'color: #0073aa; display: block; margin-bottom: 5px; font-size: 0.95em;',
+    ]);
+    echo html_writer::tag('p', get_string('synthetic_desc', 'local_rubricgenerator'), [
+        'style' => 'color: #555; font-size: 0.88em; margin-bottom: 10px;',
+    ]);
+    echo html_writer::start_div('synthetic-buttons', ['style' => 'display: flex; gap: 8px; flex-wrap: wrap;']);
+    echo html_writer::tag('button', get_string('synthetic_btn_exemplary', 'local_rubricgenerator'), [
+        'type' => 'submit',
+        'name' => 'action',
+        'value' => 'generatesynthetic',
+        'class' => 'btn btn-sm btn-outline-success',
+        'onclick' => "document.getElementById('prepilot_guide_benchmark_type').value='exemplary';",
+        'style' => 'font-size: 0.85em; font-weight: 500;',
+    ]);
+    echo html_writer::tag('button', get_string('synthetic_btn_competent', 'local_rubricgenerator'), [
+        'type' => 'submit',
+        'name' => 'action',
+        'value' => 'generatesynthetic',
+        'class' => 'btn btn-sm btn-outline-primary',
+        'onclick' => "document.getElementById('prepilot_guide_benchmark_type').value='competent';",
+        'style' => 'font-size: 0.85em; font-weight: 500;',
+    ]);
+    echo html_writer::tag('button', get_string('synthetic_btn_marginal', 'local_rubricgenerator'), [
+        'type' => 'submit',
+        'name' => 'action',
+        'value' => 'generatesynthetic',
+        'class' => 'btn btn-sm btn-outline-warning',
+        'onclick' => "document.getElementById('prepilot_guide_benchmark_type').value='marginal';",
+        'style' => 'font-size: 0.85em; font-weight: 500;',
+    ]);
+    echo html_writer::end_div();
+    echo html_writer::end_div(); // synthetic-benchmark-box.
+
+    // 2. File upload.
     echo html_writer::start_div('mb-3');
     echo html_writer::tag('label', get_string('prepilot_upload', 'local_rubricgenerator'), [
         'for' => 'prepilot_guide_file',
@@ -1942,13 +2085,37 @@ function local_rubricgenerator_display_guide_preview($guidecriteria, $areaid, $c
     ]);
     echo html_writer::end_div();
 
-    // Or paste text.
+    // 3. Privacy Shield Toggle & Badge.
+    echo html_writer::start_div('privacy-shield-container mb-2', [
+        'style' => 'display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;',
+    ]);
+    echo html_writer::start_tag('label', [
+        'style' => 'display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; cursor: pointer; color: #155724; background: #d4edda; border: 1px solid #c3e6cb; padding: 5px 12px; border-radius: 16px; font-size: 0.85em;',
+    ]);
+    echo html_writer::empty_tag('input', [
+        'type' => 'checkbox',
+        'name' => 'prepilot_anonymize',
+        'id' => 'prepilot_guide_anonymize',
+        'value' => '1',
+        'checked' => 'checked',
+        'style' => 'width: 16px; height: 16px; cursor: pointer;',
+    ]);
+    echo html_writer::tag('span', '🔒 ' . get_string('privacy_shield', 'local_rubricgenerator'));
+    echo html_writer::end_tag('label');
+
+    echo html_writer::tag('span', '', [
+        'id' => 'prepilot_guide_privacy_badge',
+        'style' => 'display: none;',
+    ]);
+    echo html_writer::end_div();
+
+    // 4. Submission text area.
     echo html_writer::start_div('mb-3');
     echo html_writer::tag('label', get_string('prepilot_paste', 'local_rubricgenerator'), [
         'for' => 'prepilot_guide_text',
         'style' => 'display: block; font-weight: bold; margin-bottom: 5px;',
     ]);
-    echo html_writer::tag('textarea', '', [
+    echo html_writer::tag('textarea', s($prefilledtext), [
         'name' => 'prepilot_text',
         'id' => 'prepilot_guide_text',
         'rows' => 6,
@@ -2166,122 +2333,40 @@ function local_rubricgenerator_display_import_form($areaid, $contextid, $returnu
         'format' => 'guide',
         'contextid' => $contextid,
     ]);
-
-    echo html_writer::start_div('import-rubric-card', [
-        'style' => 'background: #ffffff; border: 1px solid #dee2e6; border-radius: 8px; padding: 25px; margin-top: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.04);',
-    ]);
-
-    echo html_writer::tag('h3', '📁 ' . get_string('importheading', 'local_rubricgenerator'), ['style' => 'margin-top: 0; color: #0073aa;']);
-    echo html_writer::tag('p', get_string('importdesc', 'local_rubricgenerator'), ['class' => 'text-muted', 'style' => 'font-size: 1.05em; margin-bottom: 20px;']);
-
-    // Template Download Info Box.
-    echo html_writer::start_div('template-info-box', [
-        'style' => 'background: #e7f3ff; border: 1px solid #b3d7ff; border-radius: 6px; padding: 15px; margin-bottom: 25px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 15px;',
-    ]);
-    echo html_writer::start_div();
-    echo html_writer::tag('strong', '💡 ' . get_string('downloadtemplate_help', 'local_rubricgenerator'), ['style' => 'color: #0056b3; display: block; margin-bottom: 5px;']);
-    echo html_writer::tag('span', '• <strong>Option A (Weighted Grid):</strong> Criteria weights with grade band percentages (e.g. Fail 0%, Marginal 45%, Pass 55%, Distinction 100%).<br>• <strong>Option B (Explicit Points):</strong> Columns with exact point values per level.<br>• <strong>Option C (Marking Guide):</strong> Criteria with max scores, student descriptions, and marker guidance.', ['style' => 'font-size: 0.9em; color: #495057;']);
-    echo html_writer::end_div();
-
-    echo html_writer::start_div('template-buttons', ['style' => 'display: flex; gap: 10px; flex-wrap: wrap;']);
-    echo html_writer::link($templateurl_weighted, '📥 ' . get_string('downloadtemplate_weighted', 'local_rubricgenerator'), [
-        'class' => 'btn btn-outline-primary',
-        'style' => 'font-size: 0.9em; font-weight: 500;',
-    ]);
-    echo html_writer::link($templateurl_explicit, '📥 ' . get_string('downloadtemplate_explicit', 'local_rubricgenerator'), [
-        'class' => 'btn btn-outline-secondary',
-        'style' => 'font-size: 0.9em; font-weight: 500;',
-    ]);
-    echo html_writer::link($templateurl_guide, '📥 ' . get_string('downloadtemplate_guide', 'local_rubricgenerator'), [
-        'class' => 'btn btn-outline-success',
-        'style' => 'font-size: 0.9em; font-weight: 500;',
-    ]);
-    echo html_writer::end_div();
-    echo html_writer::end_div();
-
-    // Import Form.
-    echo html_writer::start_tag('form', [
-        'method' => 'post',
-        'action' => $pageurl->out(false),
-        'enctype' => 'multipart/form-data',
-    ]);
-
-    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
-    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'action', 'value' => 'import']);
-    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'areaid', 'value' => $areaid]);
-    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'contextid', 'value' => $contextid]);
-    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'returnurl', 'value' => $returnurl]);
-    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'mode', 'value' => 'import']);
-
-    // Format selection.
-    echo html_writer::start_div('form-group mb-3');
-    echo html_writer::tag('label', '<strong>' . get_string('csvformat', 'local_rubricgenerator') . '</strong>', [
-        'for' => 'csvformat',
-        'style' => 'display: block; margin-bottom: 6px;',
-    ]);
-    echo html_writer::select([
-        'auto' => get_string('formatautodetect', 'local_rubricgenerator'),
-        'weighted' => get_string('formatweighted', 'local_rubricgenerator'),
-        'explicit' => get_string('formatexplicit', 'local_rubricgenerator'),
-        'guide' => get_string('formatguide', 'local_rubricgenerator'),
-    ], 'csvformat', 'auto', false, ['id' => 'csvformat', 'class' => 'custom-select form-control', 'style' => 'max-width: 450px;']);
-    echo html_writer::end_div();
-
-    // File Upload.
-    echo html_writer::start_div('form-group mb-3');
-    echo html_writer::tag('label', '<strong>' . get_string('uploadcsv', 'local_rubricgenerator') . '</strong>', [
-        'for' => 'csvfile',
-        'style' => 'display: block; margin-bottom: 6px;',
-    ]);
-    echo html_writer::empty_tag('input', [
-        'type' => 'file',
-        'name' => 'csvfile',
-        'id' => 'csvfile',
-        'accept' => '.csv,.txt',
-        'class' => 'form-control-file',
-        'style' => 'padding: 8px; border: 1px solid #ced4da; border-radius: 4px; width: 100%; max-width: 450px;',
-    ]);
-    echo html_writer::end_div();
-
-    // OR Separator.
-    echo html_writer::div(
-        '<span style="background: #fff; padding: 0 10px; color: #6c757d; font-weight: bold; font-size: 0.85em;">' . get_string('orseparator', 'local_rubricgenerator') . '</span>',
-        'text-center my-3',
-        ['style' => 'text-align: center; position: relative; margin: 25px 0; border-top: 1px solid #dee2e6; line-height: 0.1em;']
-    );
-
-    // Paste Textarea.
-    echo html_writer::start_div('form-group mb-4');
-    echo html_writer::tag('label', '<strong>' . get_string('pastecsv', 'local_rubricgenerator') . '</strong>', [
-        'for' => 'csvtext',
-        'style' => 'display: block; margin-bottom: 6px;',
-    ]);
-    echo html_writer::tag('textarea', '', [
-        'name' => 'csvtext',
-        'id' => 'csvtext',
-        'rows' => 7,
-        'class' => 'form-control',
-        'placeholder' => get_string('pastecsv_placeholder', 'local_rubricgenerator'),
-        'style' => 'width: 100%; font-family: monospace; font-size: 0.9em; padding: 12px; border: 1px solid #ced4da; border-radius: 4px;',
-    ]);
-    echo html_writer::end_div();
-
-    // Submit button.
-    echo html_writer::start_div('form-group', ['style' => 'display: flex; gap: 10px; align-items: center;']);
-    echo html_writer::empty_tag('input', [
-        'type' => 'submit',
-        'value' => '📥 ' . get_string('importbutton', 'local_rubricgenerator'),
-        'class' => 'btn btn-primary',
-        'style' => 'background: #0073aa; color: white; padding: 10px 24px; font-weight: bold; font-size: 1.05em; border-radius: 4px; border: none; cursor: pointer;',
-    ]);
-
     $cancelurl = new moodle_url($returnurl);
-    echo html_writer::link($cancelurl, get_string('cancel'), ['class' => 'btn btn-secondary', 'style' => 'padding: 10px 20px;']);
-    echo html_writer::end_div();
 
-    echo html_writer::end_tag('form');
-    echo html_writer::end_div(); // import-rubric-card.
+    $templatedata = [
+        'heading' => get_string('importheading', 'local_rubricgenerator'),
+        'description' => get_string('importdesc', 'local_rubricgenerator'),
+        'str_template_help' => get_string('downloadtemplate_help', 'local_rubricgenerator'),
+        'template_url_weighted' => $templateurl_weighted->out(false),
+        'template_url_explicit' => $templateurl_explicit->out(false),
+        'template_url_guide' => $templateurl_guide->out(false),
+        'str_template_weighted' => get_string('downloadtemplate_weighted', 'local_rubricgenerator'),
+        'str_template_explicit' => get_string('downloadtemplate_explicit', 'local_rubricgenerator'),
+        'str_template_guide' => get_string('downloadtemplate_guide', 'local_rubricgenerator'),
+        'page_url' => $pageurl->out(false),
+        'sesskey' => sesskey(),
+        'areaid' => $areaid,
+        'contextid' => $contextid,
+        'returnurl' => $returnurl,
+        'str_csvformat' => get_string('csvformat', 'local_rubricgenerator'),
+        'str_format_auto' => get_string('formatautodetect', 'local_rubricgenerator'),
+        'str_format_weighted' => get_string('formatweighted', 'local_rubricgenerator'),
+        'str_format_explicit' => get_string('formatexplicit', 'local_rubricgenerator'),
+        'str_format_guide' => get_string('formatguide', 'local_rubricgenerator'),
+        'str_uploadcsv' => get_string('uploadcsv', 'local_rubricgenerator'),
+        'str_or' => get_string('orseparator', 'local_rubricgenerator'),
+        'str_pastecsv' => get_string('pastecsv', 'local_rubricgenerator'),
+        'str_paste_placeholder' => get_string('pastecsv_placeholder', 'local_rubricgenerator'),
+        'str_importbutton' => get_string('importbutton', 'local_rubricgenerator'),
+        'cancel_url' => $cancelurl->out(false),
+        'str_cancel' => get_string('cancel'),
+    ];
+
+    echo $OUTPUT->render_from_template('local_rubricgenerator/import_form', $templatedata);
 }
+
 
 /**
  * Extract an existing active grading definition (rubric or marking guide) from a grading area.
@@ -2591,6 +2676,8 @@ function local_rubricgenerator_run_audit_with_ai($contextid, $prompt) {
  * @param array|null $auditresult Audit results from AI.
  */
 function local_rubricgenerator_display_audit_dashboard($existingdata, $assignmentcontext, $areaid, $contextid, $returnurl, $auditresult = null) {
+    global $OUTPUT;
+
     $pageurl = new moodle_url('/local/rubricgenerator/generate.php', [
         'areaid' => $areaid,
         'contextid' => $contextid,
@@ -2623,197 +2710,58 @@ function local_rubricgenerator_display_audit_dashboard($existingdata, $assignmen
         $activeheading = '📋 ' . get_string('currentactive_rubric', 'local_rubricgenerator');
     }
 
-    echo html_writer::start_div('audit-dashboard-card', [
-        'style' => 'background: #ffffff; border: 1px solid #dee2e6; border-radius: 8px; padding: 25px; margin-top: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.04);',
-    ]);
-
-    echo html_writer::tag('h3', '🔍 ' . get_string('auditheading', 'local_rubricgenerator'), ['style' => 'margin-top: 0; color: #0073aa;']);
-    echo html_writer::tag('p', get_string('auditdesc', 'local_rubricgenerator'), ['class' => 'text-muted', 'style' => 'font-size: 1.05em; margin-bottom: 20px;']);
-
-    // Active Rubric/Guide Summary Box.
-    echo html_writer::start_div('active-rubric-summary', [
-        'style' => 'background: #f8f9fa; border: 1px solid #e9ecef; border-left: 4px solid #0073aa; border-radius: 6px; padding: 15px 20px; margin-bottom: 25px;',
-    ]);
-    echo html_writer::tag('h4', $activeheading, ['style' => 'margin: 0 0 10px 0; font-size: 1.15em;']);
-    echo html_writer::start_div('', ['style' => 'display: flex; gap: 20px; flex-wrap: wrap; color: #495057; font-size: 0.95em;']);
-    echo html_writer::tag('span', '<strong>' . get_string('criterion', 'local_rubricgenerator') . ':</strong> ' . $numcriteria);
-    echo html_writer::tag('span', '<strong>' . get_string('totalpoints', 'local_rubricgenerator') . ':</strong> ' . $totalpoints . ' ' . get_string('points', 'local_rubricgenerator'));
-    echo html_writer::tag('span', '<strong>' . get_string('maxgrade', 'local_rubricgenerator') . ':</strong> ' . $assignmentcontext['maxgrade'] . ' ' . get_string('points', 'local_rubricgenerator'));
-    echo html_writer::end_div();
-
-    // Trigger Audit Form.
-    echo html_writer::start_tag('form', [
-        'method' => 'post',
-        'action' => $pageurl->out(false),
-        'style' => 'margin-top: 15px;',
-    ]);
-    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
-    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'action', 'value' => 'runaudit']);
-    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'areaid', 'value' => $areaid]);
-    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'contextid', 'value' => $contextid]);
-    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'returnurl', 'value' => $returnurl]);
-    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'mode', 'value' => 'audit']);
-
-    echo html_writer::empty_tag('input', [
-        'type' => 'submit',
-        'value' => '🚀 ' . get_string('runaudit_btn', 'local_rubricgenerator'),
-        'class' => 'btn btn-primary',
-        'style' => 'background: #0073aa; color: white; padding: 10px 24px; font-weight: bold; font-size: 1.05em; border-radius: 4px; border: none; cursor: pointer;',
-    ]);
-    echo html_writer::end_tag('form');
-    echo html_writer::end_div(); // active-rubric-summary.
-
-    // If Audit Results are available, display them!
+    $auditresultdata = null;
     if (!empty($auditresult)) {
         $score = (int)($auditresult['quality_score'] ?? 75);
         $scorecolor = ($score >= 80) ? '#28a745' : (($score >= 60) ? '#ffc107' : '#dc3545');
         $scorebg = ($score >= 80) ? '#d4edda' : (($score >= 60) ? '#fff3cd' : '#f8d7da');
 
-        echo html_writer::start_div('audit-results-card', [
-            'style' => "border: 1px solid {$scorecolor}; border-radius: 8px; padding: 25px; margin-top: 25px; background: #ffffff; box-shadow: 0 4px 6px rgba(0,0,0,0.05);",
-        ]);
+        $findingsdata = [];
+        $rawfindings = $auditresult['findings'] ?? [];
+        foreach ($rawfindings as $finding) {
+            $sev = strtolower($finding['severity'] ?? 'warning');
+            $iswarn = ($sev === 'warning' || $sev === 'danger');
+            $bordercolor = $iswarn ? '#ffc107' : '#17a2b8';
+            $badgecolor = $iswarn ? '#856404' : '#0c5460';
+            $badgebg = $iswarn ? '#fff3cd' : '#d1ecf1';
+            $badgelabel = $iswarn ? get_string('severity_warning', 'local_rubricgenerator') : get_string('severity_info', 'local_rubricgenerator');
 
-        // Score header.
-        echo html_writer::start_div('', ['style' => 'display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 15px; margin-bottom: 20px;']);
-        echo html_writer::start_div();
-        echo html_writer::tag('h4', '📊 ' . get_string('findings_heading', 'local_rubricgenerator'), ['style' => 'margin: 0 0 5px 0; color: #212529;']);
-        if (!empty($auditresult['summary'])) {
-            echo html_writer::tag('p', s($auditresult['summary']), ['style' => 'color: #555; margin: 0; font-size: 1em; max-width: 800px;']);
-        }
-        echo html_writer::end_div();
+            $ftype = strtolower($finding['type'] ?? 'other');
+            $typelabel = match($ftype) {
+                'vague', 'subjective' => get_string('finding_vague', 'local_rubricgenerator'),
+                'overlap' => get_string('finding_overlap', 'local_rubricgenerator'),
+                'progression' => get_string('finding_progression', 'local_rubricgenerator'),
+                'alignment' => get_string('finding_alignment', 'local_rubricgenerator'),
+                'weight' => get_string('finding_weight', 'local_rubricgenerator'),
+                default => ucfirst($ftype),
+            };
 
-        // Score pill.
-        echo html_writer::start_div('', [
-            'style' => "background: {$scorebg}; border: 1px solid {$scorecolor}; border-radius: 8px; padding: 12px 20px; text-align: center; min-width: 140px;",
-        ]);
-        echo html_writer::tag('div', get_string('quality_score', 'local_rubricgenerator'), ['style' => 'font-size: 0.85em; font-weight: bold; text-transform: uppercase; color: #495057;']);
-        echo html_writer::tag('div', "{$score} / 100", ['style' => "font-size: 1.8em; font-weight: bold; color: {$scorecolor}; line-height: 1.2;"]);
-        echo html_writer::end_div();
-        echo html_writer::end_div();
-
-        // Findings list.
-        $findings = $auditresult['findings'] ?? [];
-        if (!empty($findings)) {
-            echo html_writer::start_div('findings-container', ['style' => 'display: flex; flex-direction: column; gap: 15px; margin-bottom: 25px;']);
-
-            foreach ($findings as $finding) {
-                $sev = strtolower($finding['severity'] ?? 'warning');
-                $iswarn = ($sev === 'warning' || $sev === 'danger');
-                $bordercolor = $iswarn ? '#ffc107' : '#17a2b8';
-                $badgecolor = $iswarn ? '#856404' : '#0c5460';
-                $badgebg = $iswarn ? '#fff3cd' : '#d1ecf1';
-                $badgelabel = $iswarn ? get_string('severity_warning', 'local_rubricgenerator') : get_string('severity_info', 'local_rubricgenerator');
-
-                $ftype = strtolower($finding['type'] ?? 'other');
-                $typelabel = match($ftype) {
-                    'vague', 'subjective' => get_string('finding_vague', 'local_rubricgenerator'),
-                    'overlap' => get_string('finding_overlap', 'local_rubricgenerator'),
-                    'progression' => get_string('finding_progression', 'local_rubricgenerator'),
-                    'alignment' => get_string('finding_alignment', 'local_rubricgenerator'),
-                    'weight' => get_string('finding_weight', 'local_rubricgenerator'),
-                    default => ucfirst($ftype),
-                };
-
-                echo html_writer::start_div('finding-card', [
-                    'style' => "background: #fdfdfe; border: 1px solid #dee2e6; border-left: 5px solid {$bordercolor}; border-radius: 6px; padding: 15px; box-shadow: 0 1px 3px rgba(0,0,0,0.03);",
-                ]);
-
-                // Header row of finding.
-                echo html_writer::start_div('', ['style' => 'display: flex; gap: 10px; align-items: center; margin-bottom: 8px; flex-wrap: wrap;']);
-                echo html_writer::tag('span', $badgelabel, [
-                    'style' => "background: {$badgebg}; color: {$badgecolor}; font-size: 0.8em; font-weight: bold; padding: 3px 10px; border-radius: 12px;",
-                ]);
-                echo html_writer::tag('span', '• ' . $typelabel, [
-                    'style' => 'font-weight: 600; color: #495057; font-size: 0.9em;',
-                ]);
-                if (!empty($finding['criterion'])) {
-                    echo html_writer::tag('span', '— <em>' . s($finding['criterion']) . '</em>', ['style' => 'color: #6c757d; font-size: 0.9em;']);
-                }
-                echo html_writer::end_div();
-
-                // Message.
-                if (!empty($finding['message'])) {
-                    echo html_writer::tag('p', s($finding['message']), ['style' => 'margin: 0 0 10px 0; color: #333; line-height: 1.4; font-size: 0.95em;']);
-                }
-
-                // Recommendation box.
-                if (!empty($finding['recommendation'])) {
-                    echo html_writer::start_div('recommendation-box', [
-                        'style' => 'background: #f8f9fa; border: 1px dashed #ced4da; border-radius: 4px; padding: 10px 12px; font-size: 0.9em; color: #212529;',
-                    ]);
-                    echo html_writer::tag('strong', '💡 ' . get_string('recommendation', 'local_rubricgenerator') . ': ');
-                    echo html_writer::tag('span', s($finding['recommendation']));
-                    echo html_writer::end_div();
-                }
-
-                echo html_writer::end_div(); // finding-card.
-            }
-
-            echo html_writer::end_div(); // findings-container.
-        } else {
-            echo html_writer::div('✅ ' . get_string('nofindings', 'local_rubricgenerator'), 'alert alert-success');
+            $findingsdata[] = [
+                'border_color' => $bordercolor,
+                'badge_bg' => $badgebg,
+                'badge_color' => $badgecolor,
+                'severity_label' => $badgelabel,
+                'type_label' => $typelabel,
+                'criterion' => $finding['criterion'] ?? '',
+                'message' => $finding['message'] ?? '',
+                'recommendation' => $finding['recommendation'] ?? '',
+                'str_recommendation' => get_string('recommendation', 'local_rubricgenerator'),
+            ];
         }
 
-        // Granular Criterion Diff View & Selection (Milestone 4).
+        // Granular Criterion Diff View & Selection.
         $hasimprovedguide = !empty($auditresult['improved_guide']);
         $hasimprovedrubric = !empty($auditresult['improved_rubric']);
+        $diffviewhtml = '';
 
         if ($hasimprovedguide || $hasimprovedrubric) {
-            echo html_writer::start_div('diff-section', [
-                'style' => 'background: #fdfdfe; border: 2px solid #0073aa; border-radius: 8px; padding: 25px; margin-top: 30px; box-shadow: 0 4px 8px rgba(0,0,0,0.06);',
-            ]);
-
-            echo html_writer::tag('h4', '✨ ' . get_string('apply_improvements', 'local_rubricgenerator'), [
-                'style' => 'color: #0073aa; margin-top: 0; margin-bottom: 8px; font-size: 1.25em;',
-            ]);
-            echo html_writer::tag('p', 'Review the AI-proposed enhancements below. Select which criteria you want to accept and merge into your assignment.', [
-                'style' => 'color: #495057; font-size: 0.95em; margin-bottom: 20px;',
-            ]);
-
-            // Toolbar with Select All / Deselect All.
-            echo html_writer::start_div('diff-toolbar', [
-                'style' => 'display: flex; gap: 10px; margin-bottom: 20px; align-items: center;',
-            ]);
-            echo html_writer::tag('button', '✓ ' . get_string('select_all', 'local_rubricgenerator'), [
-                'type' => 'button',
-                'class' => 'btn btn-sm btn-outline-primary',
-                'onclick' => "document.querySelectorAll('.criterion-select-checkbox').forEach(function(c){c.checked=true;});",
-                'style' => 'font-weight: 500;',
-            ]);
-            echo html_writer::tag('button', '✗ ' . get_string('deselect_all', 'local_rubricgenerator'), [
-                'type' => 'button',
-                'class' => 'btn btn-sm btn-outline-secondary',
-                'onclick' => "document.querySelectorAll('.criterion-select-checkbox').forEach(function(c){c.checked=false;});",
-                'style' => 'font-weight: 500;',
-            ]);
-            echo html_writer::end_div();
-
-            // Form submitting to applyaudit.
-            echo html_writer::start_tag('form', [
-                'method' => 'post',
-                'action' => $pageurl->out(false),
-            ]);
-            echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
-            echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'action', 'value' => 'applyaudit']);
-            echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'areaid', 'value' => $areaid]);
-            echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'contextid', 'value' => $contextid]);
-            echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'returnurl', 'value' => $returnurl]);
-
+            $criteriadata = [];
             if ($hasimprovedguide) {
-                echo html_writer::empty_tag('input', [
-                    'type' => 'hidden',
-                    'name' => 'guidejson',
-                    'value' => json_encode(['method' => 'guide', 'criteria' => $auditresult['improved_guide']]),
-                ]);
-
-                // Render Marking Guide Diff Cards.
                 $existingguide = $existingdata['guide'] ?? [];
                 $existingbyname = [];
                 foreach ($existingguide as $ecrit) {
                     $existingbyname[$ecrit['shortname']] = $ecrit;
                 }
-
-                echo html_writer::start_div('diff-cards-container', ['style' => 'display: flex; flex-direction: column; gap: 18px; margin-bottom: 25px;']);
 
                 foreach ($auditresult['improved_guide'] as $icrit) {
                     $cname = $icrit['shortname'];
@@ -2831,77 +2779,29 @@ function local_rubricgenerator_display_audit_dashboard($existingdata, $assignmen
                         }
                     }
 
-                    echo html_writer::start_div('diff-card', [
-                        'style' => 'background: #fff; border: 1px solid #ced4da; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.04);',
-                    ]);
-
-                    // Card header with checkbox.
-                    echo html_writer::start_div('diff-card-header', [
-                        'style' => 'background: #f8f9fa; border-bottom: 1px solid #dee2e6; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;',
-                    ]);
-                    echo html_writer::start_tag('label', ['style' => 'display: flex; align-items: center; gap: 10px; margin: 0; cursor: pointer; font-size: 1.05em; font-weight: bold; color: #212529;']);
-                    echo html_writer::empty_tag('input', [
-                        'type' => 'checkbox',
-                        'name' => 'selected_criteria[]',
-                        'value' => $cname,
-                        'class' => 'criterion-select-checkbox',
-                        'checked' => 'checked',
-                        'style' => 'width: 18px; height: 18px; cursor: pointer;',
-                    ]);
-                    echo html_writer::tag('span', s($cname));
-                    echo html_writer::end_tag('label');
-                    echo html_writer::tag('div', $statusbadge);
-                    echo html_writer::end_div();
-
-                    // Two columns comparison.
-                    echo html_writer::start_div('diff-card-body', [
-                        'style' => 'display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px;',
-                    ]);
-
-                    // Left: Current in Moodle.
-                    echo html_writer::start_div('diff-col-current', [
-                        'style' => 'background: #fcfcfc; border: 1px solid #e9ecef; border-radius: 6px; padding: 14px;',
-                    ]);
-                    echo html_writer::tag('h6', '⬅️ ' . get_string('diff_current', 'local_rubricgenerator'), [
-                        'style' => 'color: #6c757d; font-weight: bold; margin-bottom: 10px; border-bottom: 1px solid #dee2e6; padding-bottom: 6px;',
-                    ]);
-                    if ($curcrit) {
-                        echo html_writer::tag('div', '<strong>' . get_string('maxscore', 'local_rubricgenerator') . ':</strong> ' . $curcrit['maxscore'] . ' pts', ['style' => 'margin-bottom: 8px; color: #495057; font-size: 0.9em;']);
-                        echo html_writer::tag('div', '<strong>' . get_string('student_description', 'local_rubricgenerator') . ':</strong> ' . s($curcrit['description']), ['style' => 'margin-bottom: 8px; color: #333; font-size: 0.9em; line-height: 1.4;']);
-                        echo html_writer::tag('div', '<strong>' . get_string('marker_guidance', 'local_rubricgenerator') . ':</strong> ' . s($curcrit['markers']), ['style' => 'color: #495057; font-size: 0.9em; line-height: 1.4;']);
-                    } else {
-                        echo html_writer::tag('em', '(' . get_string('diff_added', 'local_rubricgenerator') . ')', ['style' => 'color: #999; font-size: 0.9em;']);
-                    }
-                    echo html_writer::end_div();
-
-                    // Right: Proposed AI Improvement.
-                    echo html_writer::start_div('diff-col-proposed', [
-                        'style' => 'background: #eef7ff; border: 1px solid #b6d4fe; border-radius: 6px; padding: 14px;',
-                    ]);
-                    echo html_writer::tag('h6', '✨ ' . get_string('diff_proposed', 'local_rubricgenerator'), [
-                        'style' => 'color: #0056b3; font-weight: bold; margin-bottom: 10px; border-bottom: 1px solid #b6d4fe; padding-bottom: 6px;',
-                    ]);
-                    echo html_writer::tag('div', '<strong>' . get_string('maxscore', 'local_rubricgenerator') . ':</strong> ' . $icrit['maxscore'] . ' pts', ['style' => 'margin-bottom: 8px; color: #0056b3; font-size: 0.9em;']);
-                    echo html_writer::tag('div', '<strong>' . get_string('student_description', 'local_rubricgenerator') . ':</strong> ' . s($icrit['description']), ['style' => 'margin-bottom: 8px; color: #212529; font-size: 0.9em; line-height: 1.4;']);
-                    echo html_writer::tag('div', '<strong>' . get_string('marker_guidance', 'local_rubricgenerator') . ':</strong> ' . s($icrit['markers']), ['style' => 'color: #212529; font-size: 0.9em; line-height: 1.4;']);
-                    echo html_writer::end_div();
-
-                    echo html_writer::end_div(); // diff-card-body.
-                    echo html_writer::end_div(); // diff-card.
+                    $criteriadata[] = [
+                        'name' => $cname,
+                        'status_badge' => $statusbadge,
+                        'has_current' => !empty($curcrit),
+                        'is_guide' => true,
+                        'str_maxscore' => get_string('maxscore', 'local_rubricgenerator'),
+                        'str_student_desc' => get_string('student_description', 'local_rubricgenerator'),
+                        'str_marker_guidance' => get_string('marker_guidance', 'local_rubricgenerator'),
+                        'current_maxscore' => $curcrit['maxscore'] ?? 0,
+                        'current_description' => $curcrit['description'] ?? '',
+                        'current_markers' => $curcrit['markers'] ?? '',
+                        'proposed_maxscore' => $icrit['maxscore'],
+                        'proposed_description' => $icrit['description'],
+                        'proposed_markers' => $icrit['markers'],
+                        'str_diff_current' => get_string('diff_current', 'local_rubricgenerator'),
+                        'str_diff_proposed' => get_string('diff_proposed', 'local_rubricgenerator'),
+                        'str_diff_added' => get_string('diff_added', 'local_rubricgenerator'),
+                    ];
                 }
 
-                echo html_writer::end_div(); // diff-cards-container.
+                $jsonpayload = json_encode(['method' => 'guide', 'criteria' => $auditresult['improved_guide']]);
             } else {
-                echo html_writer::empty_tag('input', [
-                    'type' => 'hidden',
-                    'name' => 'rubricjson',
-                    'value' => json_encode($auditresult['improved_rubric']),
-                ]);
-
-                // Render Rubric Diff Cards.
                 $existingrubric = $existingdata['rubric'] ?? [];
-
-                echo html_writer::start_div('diff-cards-container', ['style' => 'display: flex; flex-direction: column; gap: 18px; margin-bottom: 25px;']);
 
                 foreach ($auditresult['improved_rubric'] as $cname => $levels) {
                     $curlevels = $existingrubric[$cname] ?? null;
@@ -2913,89 +2813,80 @@ function local_rubricgenerator_display_audit_dashboard($existingdata, $assignmen
                         $statusbadge = '<span class="badge bg-primary" style="background:#0073aa; color:#fff; padding:4px 10px; border-radius:12px; font-size:0.8em; font-weight:600;">' . get_string('diff_modified', 'local_rubricgenerator') . '</span>';
                     }
 
-                    echo html_writer::start_div('diff-card', [
-                        'style' => 'background: #fff; border: 1px solid #ced4da; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.04);',
-                    ]);
-
-                    // Card header with checkbox.
-                    echo html_writer::start_div('diff-card-header', [
-                        'style' => 'background: #f8f9fa; border-bottom: 1px solid #dee2e6; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;',
-                    ]);
-                    echo html_writer::start_tag('label', ['style' => 'display: flex; align-items: center; gap: 10px; margin: 0; cursor: pointer; font-size: 1.05em; font-weight: bold; color: #212529;']);
-                    echo html_writer::empty_tag('input', [
-                        'type' => 'checkbox',
-                        'name' => 'selected_criteria[]',
-                        'value' => $cname,
-                        'class' => 'criterion-select-checkbox',
-                        'checked' => 'checked',
-                        'style' => 'width: 18px; height: 18px; cursor: pointer;',
-                    ]);
-                    echo html_writer::tag('span', s($cname));
-                    echo html_writer::end_tag('label');
-                    echo html_writer::tag('div', $statusbadge);
-                    echo html_writer::end_div();
-
-                    // Two columns comparison.
-                    echo html_writer::start_div('diff-card-body', [
-                        'style' => 'display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px;',
-                    ]);
-
-                    // Left: Current in Moodle.
-                    echo html_writer::start_div('diff-col-current', [
-                        'style' => 'background: #fcfcfc; border: 1px solid #e9ecef; border-radius: 6px; padding: 14px;',
-                    ]);
-                    echo html_writer::tag('h6', '⬅️ ' . get_string('diff_current', 'local_rubricgenerator'), [
-                        'style' => 'color: #6c757d; font-weight: bold; margin-bottom: 10px; border-bottom: 1px solid #dee2e6; padding-bottom: 6px;',
-                    ]);
-                    if ($curlevels) {
-                        foreach ($curlevels as $lvl) {
-                            echo html_writer::start_div('', ['style' => 'margin-bottom: 8px; font-size: 0.9em;']);
-                            echo html_writer::tag('strong', $lvl['score'] . ' ' . get_string('points', 'local_rubricgenerator') . ': ', ['style' => 'color: #495057;']);
-                            echo html_writer::tag('span', s($lvl['definition']), ['style' => 'color: #333; line-height: 1.3;']);
-                            echo html_writer::end_div();
-                        }
-                    } else {
-                        echo html_writer::tag('em', '(' . get_string('diff_added', 'local_rubricgenerator') . ')', ['style' => 'color: #999; font-size: 0.9em;']);
-                    }
-                    echo html_writer::end_div();
-
-                    // Right: Proposed AI Improvement.
-                    echo html_writer::start_div('diff-col-proposed', [
-                        'style' => 'background: #eef7ff; border: 1px solid #b6d4fe; border-radius: 6px; padding: 14px;',
-                    ]);
-                    echo html_writer::tag('h6', '✨ ' . get_string('diff_proposed', 'local_rubricgenerator'), [
-                        'style' => 'color: #0056b3; font-weight: bold; margin-bottom: 10px; border-bottom: 1px solid #b6d4fe; padding-bottom: 6px;',
-                    ]);
-                    foreach ($levels as $lvl) {
-                        echo html_writer::start_div('', ['style' => 'margin-bottom: 8px; font-size: 0.9em;']);
-                        echo html_writer::tag('strong', $lvl['score'] . ' ' . get_string('points', 'local_rubricgenerator') . ': ', ['style' => 'color: #0056b3;']);
-                        echo html_writer::tag('span', s($lvl['definition']), ['style' => 'color: #212529; line-height: 1.3;']);
-                        echo html_writer::end_div();
-                    }
-                    echo html_writer::end_div();
-
-                    echo html_writer::end_div(); // diff-card-body.
-                    echo html_writer::end_div(); // diff-card.
+                    $criteriadata[] = [
+                        'name' => $cname,
+                        'status_badge' => $statusbadge,
+                        'has_current' => !empty($curlevels),
+                        'is_guide' => false,
+                        'str_points' => get_string('points', 'local_rubricgenerator'),
+                        'current_levels' => $curlevels ? array_map(function($lvl) {
+                            return ['score' => $lvl['score'], 'definition' => $lvl['definition']];
+                        }, $curlevels) : [],
+                        'proposed_levels' => array_map(function($lvl) {
+                            return ['score' => $lvl['score'], 'definition' => $lvl['definition']];
+                        }, $levels),
+                        'str_diff_current' => get_string('diff_current', 'local_rubricgenerator'),
+                        'str_diff_proposed' => get_string('diff_proposed', 'local_rubricgenerator'),
+                        'str_diff_added' => get_string('diff_added', 'local_rubricgenerator'),
+                    ];
                 }
 
-                echo html_writer::end_div(); // diff-cards-container.
+                $jsonpayload = json_encode($auditresult['improved_rubric']);
             }
 
-            // Submit Button.
-            echo html_writer::empty_tag('input', [
-                'type' => 'submit',
-                'value' => '✨ ' . get_string('apply_selected', 'local_rubricgenerator'),
-                'class' => 'btn btn-success',
-                'style' => 'background: #28a745; color: white; padding: 12px 28px; font-weight: bold; border-radius: 4px; font-size: 1.05em; border: none; cursor: pointer; box-shadow: 0 2px 4px rgba(40,167,69,0.3);',
-            ]);
+            $diffcontext = [
+                'heading' => get_string('apply_improvements', 'local_rubricgenerator'),
+                'subheading' => 'Review the AI-proposed enhancements below. Select which criteria you want to accept and merge into your assignment.',
+                'str_select_all' => get_string('select_all', 'local_rubricgenerator'),
+                'str_deselect_all' => get_string('deselect_all', 'local_rubricgenerator'),
+                'page_url' => $pageurl->out(false),
+                'sesskey' => sesskey(),
+                'areaid' => $areaid,
+                'contextid' => $contextid,
+                'returnurl' => $returnurl,
+                'is_guide' => $hasimprovedguide,
+                'json_payload' => $jsonpayload,
+                'criteria' => $criteriadata,
+                'str_apply_selected' => get_string('apply_selected', 'local_rubricgenerator'),
+            ];
 
-            echo html_writer::end_tag('form');
-            echo html_writer::end_div(); // diff-section.
+            $diffviewhtml = $OUTPUT->render_from_template('local_rubricgenerator/granular_diff', $diffcontext);
         }
 
-        echo html_writer::end_div(); // audit-results-card.
+        $auditresultdata = [
+            'score_color' => $scorecolor,
+            'score_bg' => $scorebg,
+            'str_findings_heading' => get_string('findings_heading', 'local_rubricgenerator'),
+            'summary' => $auditresult['summary'] ?? '',
+            'str_quality_score' => get_string('quality_score', 'local_rubricgenerator'),
+            'quality_score' => $score,
+            'has_findings' => !empty($findingsdata),
+            'findings' => $findingsdata,
+            'str_no_findings' => get_string('nofindings', 'local_rubricgenerator'),
+            'diff_view_html' => $diffviewhtml,
+        ];
     }
 
-    echo html_writer::end_div(); // audit-dashboard-card.
+    $templatedata = [
+        'heading' => get_string('auditheading', 'local_rubricgenerator'),
+        'description' => get_string('auditdesc', 'local_rubricgenerator'),
+        'active_heading' => $activeheading,
+        'str_criterion' => get_string('criterion', 'local_rubricgenerator'),
+        'num_criteria' => $numcriteria,
+        'str_totalpoints' => get_string('totalpoints', 'local_rubricgenerator'),
+        'total_points' => $totalpoints,
+        'str_points' => get_string('points', 'local_rubricgenerator'),
+        'str_maxgrade' => get_string('maxgrade', 'local_rubricgenerator'),
+        'max_grade' => $assignmentcontext['maxgrade'],
+        'page_url' => $pageurl->out(false),
+        'sesskey' => sesskey(),
+        'areaid' => $areaid,
+        'contextid' => $contextid,
+        'returnurl' => $returnurl,
+        'str_runaudit' => get_string('runaudit_btn', 'local_rubricgenerator'),
+        'audit_result' => $auditresultdata,
+    ];
+
+    echo $OUTPUT->render_from_template('local_rubricgenerator/audit_dashboard', $templatedata);
 }
 
