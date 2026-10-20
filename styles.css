@@ -730,3 +730,38 @@ body.dark-mode {
 .import-rubric-card textarea::placeholder {
     color: var(--lrg-text-muted) !important;
 }
+
+/* ==========================================================================
+   12. Quick Generate Banner at Top of Form
+   ========================================================================== */
+.quick-generate-banner {
+    background-color: var(--lrg-bg-subtle) !important;
+    border: 2px solid #0073aa !important;
+    border-radius: 8px;
+    transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.quick-generate-banner:hover {
+    box-shadow: 0 4px 12px rgba(0, 115, 170, 0.15);
+}
+
+.quick-generate-banner h5 {
+    color: var(--lrg-text-main) !important;
+}
+
+#btn_generate_top {
+    font-size: 1.1rem;
+    padding: 0.6rem 1.6rem;
+    border-radius: 6px;
+    background-color: #0073aa !important;
+    border-color: #0073aa !important;
+    color: #ffffff !important;
+    transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+#btn_generate_top:hover {
+    background-color: #005a87 !important;
+    border-color: #005a87 !important;
+    transform: translateY(-1px);
+}
+

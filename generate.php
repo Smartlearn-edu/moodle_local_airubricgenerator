@@ -2181,6 +2181,8 @@ function local_rubricgenerator_display_guide_preview($guidecriteria, $areaid, $c
  * @param bool $hasexisting Whether a rubric is already defined.
  */
 function local_rubricgenerator_display_tabs($areaid, $contextid, $returnurl, $currentmode, $hasexisting = false, $existingmethod = 'rubric') {
+    global $PAGE;
+
     $tabs = [];
 
     if ($hasexisting) {
@@ -2229,10 +2231,52 @@ function local_rubricgenerator_display_tabs($areaid, $contextid, $returnurl, $cu
 
         echo html_writer::link($tab['url'], $tab['label'], [
             'class' => 'nav-link' . ($isactive ? ' active' : ''),
+            'id' => 'tab_' . $tkey,
         ]);
     }
 
     echo html_writer::end_div();
+
+    // Hook tab clicks and form submission for loading state and quick generation.
+    $generatingtext = json_encode(get_string('generating_indicator', 'local_rubricgenerator'));
+    $PAGE->requires->js_init_code("
+        (function() {
+            var activeAiTab = document.getElementById('tab_ai');
+            var generateForm = document.querySelector('form.mform');
+            var topBtn = document.getElementById('btn_generate_top');
+            var bottomBtn = document.getElementById('id_submitbutton');
+            var loadingMsg = " . $generatingtext . ";
+
+            function applyLoading() {
+                if (topBtn) {
+                    topBtn.disabled = true;
+                    topBtn.innerHTML = '<span class=\"spinner-border spinner-border-sm mr-2\" role=\"status\" aria-hidden=\"true\"></span> ' + loadingMsg;
+                }
+                if (bottomBtn) {
+                    bottomBtn.disabled = true;
+                    bottomBtn.innerHTML = '<span class=\"spinner-border spinner-border-sm mr-2\" role=\"status\" aria-hidden=\"true\"></span> ' + loadingMsg;
+                }
+            }
+
+            if (activeAiTab && activeAiTab.classList.contains('active') && generateForm) {
+                activeAiTab.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    applyLoading();
+                    if (topBtn) {
+                        topBtn.click();
+                    } else {
+                        generateForm.submit();
+                    }
+                });
+            }
+
+            if (generateForm) {
+                generateForm.addEventListener('submit', function() {
+                    applyLoading();
+                });
+            }
+        })();
+    ");
 }
 
 

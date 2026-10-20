@@ -37,6 +37,21 @@ class generate_form extends moodleform
     public function definition() {
         $mform = $this->_form;
 
+        // Top Quick Generate Action Banner.
+        $mform->addElement('html', '
+<div class="quick-generate-banner p-3 mb-4 rounded border d-flex justify-content-between align-items-center flex-wrap gap-3" style="background: linear-gradient(135deg, rgba(0, 115, 170, 0.08) 0%, rgba(0, 115, 170, 0.02) 100%); border-color: #0073aa !important; border-width: 2px !important;">
+    <div>
+        <h5 class="mb-1 font-weight-bold text-primary">✨ ' . get_string('ready_to_generate', 'local_rubricgenerator') . '</h5>
+        <p class="text-muted small mb-0">' . get_string('ready_to_generate_desc', 'local_rubricgenerator') . '</p>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+        <button type="submit" name="submitbutton" class="btn btn-primary btn-lg font-weight-bold shadow-sm" id="btn_generate_top">
+            ✨ ' . get_string('generate', 'local_rubricgenerator') . '
+        </button>
+    </div>
+</div>
+');
+
         // Grading Method (Rubric vs Marking Guide).
         $methodoptions = [
             'rubric' => get_string('method_rubric', 'local_rubricgenerator'),
