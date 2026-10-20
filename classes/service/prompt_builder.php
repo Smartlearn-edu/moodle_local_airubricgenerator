@@ -254,22 +254,21 @@ Evaluate each criterion thoroughly. Provide:
 3. Any potential issues with the marking guide (e.g. ambiguity, missing guidance).
 
 RESPONSE FORMAT:
-Respond with ONLY valid JSON:
+You MUST respond with ONLY a valid JSON object. Do not include markdown code fences or conversational text.
 {
     \"total_score\": 85,
-    \"max_possible\": 100,
-    \"percentage\": 85,
-    \"criteria_grades\": [
+    \"total_possible\": 100,
+    \"criteria\": [
         {
-            \"criterion\": \"Criterion Name\",
+            \"name\": \"Criterion Name\",
             \"score\": 20,
             \"max_score\": 25,
-            \"reasoning\": \"Explanation...\",
-            \"issues\": null
+            \"level_selected\": \"Competent analysis meeting marker threshold\",
+            \"reasoning\": \"Explanation grounded in the submission text and marker guidance.\"
         }
     ],
-    \"overall_feedback\": \"Summary...\",
-    \"rubric_clarity_issues\": []
+    \"overall_feedback\": \"Summary of student performance...\",
+    \"issues\": []
 }";
         }
 
@@ -297,22 +296,21 @@ Evaluate each criterion thoroughly. Provide:
 3. Any potential issues with the rubric.
 
 RESPONSE FORMAT:
-Respond with ONLY valid JSON:
+You MUST respond with ONLY a valid JSON object. Do not include markdown code fences or conversational text.
 {
     \"total_score\": 85,
-    \"max_possible\": 100,
-    \"percentage\": 85,
-    \"criteria_grades\": [
+    \"total_possible\": 100,
+    \"criteria\": [
         {
-            \"criterion\": \"Criterion Name\",
-            \"level_selected\": \"Descriptor of selected level\",
+            \"name\": \"Criterion Name\",
             \"score\": 20,
-            \"reasoning\": \"Explanation...\",
-            \"issues\": null
+            \"max_score\": 25,
+            \"level_selected\": \"Descriptor of selected level\",
+            \"reasoning\": \"Explanation grounded in the submission text and rubric descriptor.\"
         }
     ],
-    \"overall_feedback\": \"Summary...\",
-    \"rubric_clarity_issues\": []
+    \"overall_feedback\": \"Summary of student performance...\",
+    \"issues\": []
 }";
     }
 

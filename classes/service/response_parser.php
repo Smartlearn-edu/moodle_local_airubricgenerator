@@ -155,10 +155,92 @@ class response_parser {
      */
     public static function parse_prepilot_result(string $responsetext): ?array {
         $data = self::extract_json($responsetext);
-        if (!$data || !isset($data['total_score']) || !isset($data['criteria_grades'])) {
+        if (!$data || !is_array($data)) {
             return null;
         }
 
-        return $data;
+        // Unwrap if wrapped under a root key like 'data', 'result', 'response', or 'grading'.
+        foreach (['data', 'result', 'response', 'grading', 'grading_result'] as $wrapper) {
+            if (isset($data[$wrapper]) && is_array($data[$wrapper]) &&
+                (isset($data[$wrapper]['criteria']) || isset($data[$wrapper]['criteria_grades']))) {
+                $data = $data[$wrapper];
+                break;
+            }
+        }
+
+        // Locate criteria list across various potential keys.
+        $rawcriteria = null;
+        if (isset($data['criteria']) && is_array($data['criteria'])) {
+            $rawcriteria = $data['criteria'];
+        } else if (isset($data['criteria_grades']) && is_array($data['criteria_grades'])) {
+            $rawcriteria = $data['criteria_grades'];
+        } else if (isset($data['criterion_grades']) && is_array($data['criterion_grades'])) {
+            $rawcriteria = $data['criterion_grades'];
+        } else if (isset($data['scores']) && is_array($data['scores'])) {
+            $rawcriteria = $data['scores'];
+        }
+
+        if ($rawcriteria === null) {
+            debugging('Invalid grading result: missing criteria list in response keys: ' . implode(', ', array_keys($data)), DEBUG_DEVELOPER);
+            return null;
+        }
+
+        $normalizedcriteria = [];
+        $calculatedtotal = 0.0;
+        $calculatedpossible = 0.0;
+
+        foreach ($rawcriteria as $crit) {
+            if (!is_array($crit)) {
+                continue;
+            }
+            $name = $crit['name'] ?? ($crit['criterion'] ?? ($crit['criterion_name'] ?? ($crit['title'] ?? 'Criterion')));
+            $score = isset($crit['score']) && is_numeric($crit['score']) ? (float)$crit['score'] : 0.0;
+            $maxscore = isset($crit['max_score']) && is_numeric($crit['max_score'])
+                ? (float)$crit['max_score']
+                : (isset($crit['maxscore']) && is_numeric($crit['maxscore']) ? (float)$crit['maxscore'] : 0.0);
+            $level = $crit['level_selected'] ?? ($crit['level'] ?? ($crit['selected_level'] ?? ''));
+            $reasoning = $crit['reasoning'] ?? ($crit['justification'] ?? ($crit['explanation'] ?? ($crit['feedback'] ?? '')));
+
+            $calculatedtotal += $score;
+            $calculatedpossible += $maxscore;
+
+            $normalizedcriteria[] = [
+                'name' => (string)$name,
+                'criterion' => (string)$name,
+                'score' => $score,
+                'max_score' => $maxscore,
+                'level_selected' => (string)$level,
+                'reasoning' => (string)$reasoning,
+            ];
+        }
+
+        $totalscore = isset($data['total_score']) && is_numeric($data['total_score'])
+            ? (float)$data['total_score']
+            : (isset($data['score']) && is_numeric($data['score']) ? (float)$data['score'] : $calculatedtotal);
+
+        $totalpossible = isset($data['total_possible']) && is_numeric($data['total_possible'])
+            ? (float)$data['total_possible']
+            : (isset($data['max_possible']) && is_numeric($data['max_possible'])
+                ? (float)$data['max_possible']
+                : ($calculatedpossible > 0 ? $calculatedpossible : 100.0));
+
+        $issues = [];
+        if (isset($data['issues']) && is_array($data['issues'])) {
+            $issues = $data['issues'];
+        } else if (isset($data['rubric_clarity_issues']) && is_array($data['rubric_clarity_issues'])) {
+            $issues = $data['rubric_clarity_issues'];
+        }
+
+        $overallfeedback = $data['overall_feedback'] ?? ($data['feedback'] ?? ($data['summary'] ?? ''));
+
+        return [
+            'total_score' => $totalscore,
+            'total_possible' => $totalpossible,
+            'max_possible' => $totalpossible,
+            'criteria' => $normalizedcriteria,
+            'criteria_grades' => $normalizedcriteria,
+            'issues' => $issues,
+            'overall_feedback' => (string)$overallfeedback,
+        ];
     }
 }

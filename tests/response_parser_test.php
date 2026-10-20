@@ -91,6 +91,58 @@ Hope this helps!";
         $this->assertCount(1, $result['findings']);
     }
 
+    public function test_parse_prepilot_result_standard() {
+        $raw = "{
+    \"total_score\": 85,
+    \"total_possible\": 100,
+    \"criteria\": [
+        {
+            \"name\": \"Argument & Logic\",
+            \"score\": 22,
+            \"max_score\": 25,
+            \"level_selected\": \"Accomplished\",
+            \"reasoning\": \"Logical deductions are sound.\"
+        }
+    ],
+    \"overall_feedback\": \"Well structured paper.\",
+    \"issues\": []
+}";
+        $result = response_parser::parse_prepilot_result($raw);
+
+        $this->assertNotNull($result);
+        $this->assertEquals(85.0, $result['total_score']);
+        $this->assertEquals(100.0, $result['total_possible']);
+        $this->assertCount(1, $result['criteria']);
+        $this->assertEquals('Argument & Logic', $result['criteria'][0]['name']);
+        $this->assertEquals(22.0, $result['criteria'][0]['score']);
+    }
+
+    public function test_parse_prepilot_result_with_criteria_grades_and_criterion_key() {
+        $raw = "{
+    \"total_score\": 70,
+    \"max_possible\": 100,
+    \"criteria_grades\": [
+        {
+            \"criterion\": \"Research Depth\",
+            \"score\": 18,
+            \"max_score\": 25,
+            \"level_selected\": \"Competent\",
+            \"reasoning\": \"Good sources cited.\"
+        }
+    ],
+    \"rubric_clarity_issues\": [\"Level 2 overlaps with Level 3\"]
+}";
+        $result = response_parser::parse_prepilot_result($raw);
+
+        $this->assertNotNull($result);
+        $this->assertEquals(70.0, $result['total_score']);
+        $this->assertEquals(100.0, $result['total_possible']);
+        $this->assertCount(1, $result['criteria']);
+        $this->assertEquals('Research Depth', $result['criteria'][0]['name']);
+        $this->assertCount(1, $result['issues']);
+        $this->assertEquals('Level 2 overlaps with Level 3', $result['issues'][0]);
+    }
+
     public function test_invalid_json_returns_null() {
         $result = response_parser::parse_rubric_or_guide("Not a JSON string at all.");
         $this->assertNull($result);

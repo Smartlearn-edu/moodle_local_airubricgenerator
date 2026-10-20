@@ -133,6 +133,7 @@ $string['prepilot_refine_based'] = 'Refine Rubric Based on This';
 $string['prepilot_error'] = 'Failed to run pre-pilot test. Please try again.';
 $string['prepilot_no_submission'] = 'Please upload a file or paste submission text to test.';
 $string['prepilot_level_selected'] = 'Level';
+$string['prepilot_overall_summary'] = 'Evaluator Summary';
 
 $string['invalidrubricdata'] = 'Invalid rubric data provided.';
 $string['refineprompt_placeholder'] = 'E.g., "Make the grammar criterion worth only 10 points" or "Add a new criterion for Creativity"';

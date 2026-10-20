@@ -762,47 +762,7 @@ function local_rubricgenerator_prepilot_grade_with_ai($contextid, $prompt) {
  * @return array|null The parsed grading result or null on failure.
  */
 function local_rubricgenerator_parse_prepilot_response($responsetext) {
-    // Try to extract JSON from the response.
-    $jsontext = $responsetext;
-
-    // Remove markdown code block if present.
-    if (preg_match('/```(?:json)?\s*([\s\S]*?)\s*```/', $responsetext, $matches)) {
-        $jsontext = $matches[1];
-    }
-
-    // Try to find JSON object in the text.
-    if (preg_match('/\{[\s\S]*\}/', $jsontext, $matches)) {
-        $jsontext = $matches[0];
-    }
-
-    // Decode the JSON.
-    $result = json_decode($jsontext, true);
-
-    if (json_last_error() !== JSON_ERROR_NONE) {
-        debugging('Failed to parse AI grading response as JSON: ' . json_last_error_msg(), DEBUG_DEVELOPER);
-        debugging('Raw response: ' . substr($responsetext, 0, 500), DEBUG_DEVELOPER);
-        return null;
-    }
-
-    // Validate the grading result structure.
-    if (!is_array($result) || empty($result)) {
-        debugging('Invalid grading result structure: not an array or empty.', DEBUG_DEVELOPER);
-        return null;
-    }
-
-    // Check for required fields.
-    if (!isset($result['total_score']) || !isset($result['criteria'])) {
-        debugging('Invalid grading result: missing total_score or criteria.', DEBUG_DEVELOPER);
-        return null;
-    }
-
-    // Validate criteria is an array.
-    if (!is_array($result['criteria'])) {
-        debugging('Invalid grading result: criteria is not an array.', DEBUG_DEVELOPER);
-        return null;
-    }
-
-    return $result;
+    return \local_rubricgenerator\service\response_parser::parse_prepilot_result($responsetext);
 }
 
 /**
@@ -812,6 +772,8 @@ function local_rubricgenerator_parse_prepilot_response($responsetext) {
  * @param array $rubric The original rubric (for reference).
  */
 function local_rubricgenerator_display_prepilot_results($results, $rubric) {
+    global $PAGE;
+
     // Validate results structure.
     if (!isset($results['total_score']) || !isset($results['criteria'])) {
         echo html_writer::tag('div', get_string('prepilot_error', 'local_rubricgenerator'), [
@@ -821,13 +783,13 @@ function local_rubricgenerator_display_prepilot_results($results, $rubric) {
     }
 
     // Results container.
-    echo html_writer::start_tag('div', ['class' => 'prepilot-results']);
+    echo html_writer::start_tag('div', ['class' => 'prepilot-results mb-4', 'id' => 'prepilot-results']);
 
     echo html_writer::tag('h4', '📊 ' . get_string('prepilot_results', 'local_rubricgenerator'));
 
     // Overall score.
     $totalscore = $results['total_score'] ?? 0;
-    $totalpossible = $results['total_possible'] ?? 100;
+    $totalpossible = $results['total_possible'] ?? ($results['max_possible'] ?? 100);
     $percentage = $totalpossible > 0 ? round(($totalscore / $totalpossible) * 100) : 0;
 
     $gradeclass = 'grade-good';
@@ -846,10 +808,18 @@ function local_rubricgenerator_display_prepilot_results($results, $rubric) {
         ['class' => 'mb-3']
     );
 
+    // Evaluator Overall Feedback if present.
+    if (!empty($results['overall_feedback'])) {
+        echo html_writer::start_div('alert alert-info mb-3');
+        echo html_writer::tag('strong', '📝 ' . get_string('prepilot_overall_summary', 'local_rubricgenerator', 'Evaluator Feedback: '));
+        echo html_writer::tag('p', s($results['overall_feedback']), ['class' => 'mb-0 mt-1']);
+        echo html_writer::end_div();
+    }
+
     // Individual criteria.
     if (!empty($results['criteria'])) {
         foreach ($results['criteria'] as $criterion) {
-            $name = $criterion['name'] ?? 'Unknown';
+            $name = $criterion['name'] ?? ($criterion['criterion'] ?? 'Unknown');
             $score = $criterion['score'] ?? 0;
             $maxscore = $criterion['max_score'] ?? 0;
             $level = $criterion['level_selected'] ?? '';
@@ -906,6 +876,16 @@ function local_rubricgenerator_display_prepilot_results($results, $rubric) {
             ['class' => 'mt-3 font-italic']
         );
     }
+
+    // Auto-scroll to results smoothly.
+    $PAGE->requires->js_init_code("
+        setTimeout(function() {
+            var res = document.getElementById('prepilot-results');
+            if (res) {
+                res.scrollIntoView({ behavior: 'smooth' });
+            }
+        }, 150);
+    ");
 
     echo html_writer::end_tag('div'); // prepilot-results.
 }
