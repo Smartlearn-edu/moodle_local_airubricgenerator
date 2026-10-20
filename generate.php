@@ -429,7 +429,7 @@ function local_rubricgenerator_generate_raw_text($contextid, $prompt, $actionnam
 
     try {
         if (class_exists('\\local_aihub\\ai') && method_exists('\\local_aihub\\ai', 'generate_text')) {
-            $aihub_result = \local_aihub\ai::generate_text('', $prompt, true, 'local_rubricgenerator', $actionname);
+            $aihub_result = \local_aihub\ai::generate_text('', $prompt, false, 'local_rubricgenerator', $actionname);
             if (empty($aihub_result['success'])) {
                 $error = $aihub_result['message'] ?? 'Unknown error';
                 debugging("AI Hub failed during {$actionname}: {$error}", DEBUG_DEVELOPER);
@@ -1652,7 +1652,7 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
     echo html_writer::end_tag('div'); // rubric-preview.
 
     // Pre-Pilot Test Section with Privacy Shield and Synthetic Benchmark Generator.
-    echo html_writer::start_tag('div', ['class' => 'prepilot-section']);
+    echo html_writer::start_tag('div', ['class' => 'prepilot-section', 'id' => 'prepilot-section']);
 
     echo html_writer::tag('h4', '🧪 ' . get_string('prepilot_heading', 'local_rubricgenerator'));
 
@@ -1775,6 +1775,17 @@ function local_rubricgenerator_display_preview($rubric, $areaid, $contextid, $re
 
     echo html_writer::script('', $pdfjsurl);
     $PAGE->requires->js_call_amd('local_rubricgenerator/prepilot', 'init', [$pdfworkerurl->out(false)]);
+
+    if (!empty($prefilledtext)) {
+        $PAGE->requires->js_init_code("
+            setTimeout(function() {
+                var el = document.getElementById('prepilot-section');
+                if (el) {
+                    el.scrollIntoView({ behavior: 'smooth' });
+                }
+            }, 150);
+        ");
+    }
 
     echo html_writer::end_tag('div'); // prepilot-section.
 
@@ -1962,7 +1973,7 @@ function local_rubricgenerator_display_guide_preview($guidecriteria, $areaid, $c
     echo html_writer::end_tag('div'); // guide-preview.
 
     // Pre-Pilot Test Section with Privacy Shield and Synthetic Benchmark Generator.
-    echo html_writer::start_tag('div', ['class' => 'prepilot-section']);
+    echo html_writer::start_tag('div', ['class' => 'prepilot-section', 'id' => 'prepilot-section']);
 
     echo html_writer::tag('h4', '🧪 ' . get_string('prepilot_heading', 'local_rubricgenerator'));
 
@@ -2080,6 +2091,17 @@ function local_rubricgenerator_display_guide_preview($guidecriteria, $areaid, $c
 
     $pdfworkerurl = new moodle_url('/local/rubricgenerator/js/pdf.worker.min.js');
     $PAGE->requires->js_call_amd('local_rubricgenerator/prepilot', 'init', [$pdfworkerurl->out(false)]);
+
+    if (!empty($prefilledtext)) {
+        $PAGE->requires->js_init_code("
+            setTimeout(function() {
+                var el = document.getElementById('prepilot-section');
+                if (el) {
+                    el.scrollIntoView({ behavior: 'smooth' });
+                }
+            }, 150);
+        ");
+    }
 
     echo html_writer::end_tag('div'); // prepilot-section.
 
