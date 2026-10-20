@@ -1204,6 +1204,30 @@ if ($action === 'prepilot' && (!empty($rubricjson) || !empty($guidejson))) {
     if ($testdata && is_array($testdata)) {
         $submissiontext = optional_param('prepilot_text', '', PARAM_RAW);
 
+        // Fallback: check if a file was uploaded directly via form.
+        if (empty(trim($submissiontext)) && !empty($_FILES['prepilot_file']['tmp_name']) && is_uploaded_file($_FILES['prepilot_file']['tmp_name'])) {
+            $filename = strtolower($_FILES['prepilot_file']['name'] ?? '');
+            $tmpfile = $_FILES['prepilot_file']['tmp_name'];
+
+            if (str_ends_with($filename, '.txt') || str_ends_with($filename, '.csv')) {
+                $submissiontext = file_get_contents($tmpfile);
+            } else if (str_ends_with($filename, '.docx')) {
+                $zip = new \ZipArchive();
+                if ($zip->open($tmpfile) === true) {
+                    $docxml = $zip->getFromName('word/document.xml');
+                    $zip->close();
+                    if ($docxml) {
+                        $submissiontext = strip_tags(str_replace(['</w:p>', '</w:r>'], ["\n", ' '], $docxml));
+                    }
+                }
+            } else if (str_ends_with($filename, '.pdf')) {
+                $extracted = @shell_exec('pdftotext ' . escapeshellarg($tmpfile) . ' - 2>/dev/null');
+                if (!empty(trim($extracted ?? ''))) {
+                    $submissiontext = $extracted;
+                }
+            }
+        }
+
         if (empty(trim($submissiontext))) {
             echo $OUTPUT->notification(get_string('prepilot_no_submission', 'local_rubricgenerator'), 'notifyproblem');
             local_rubricgenerator_display_preview($testdata, $areaid, $contextid, $returnurl);
