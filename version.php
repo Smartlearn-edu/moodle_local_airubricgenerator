@@ -25,7 +25,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_rubricgenerator';
-$plugin->version   = 2026101907;
+$plugin->version   = 2026101908;
 $plugin->requires  = 2022100700; // Moodle 4.5+ (Required for core_ai).
 $plugin->maturity  = MATURITY_STABLE;
 $plugin->release   = '0.7.0';
